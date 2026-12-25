@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#192239">
+  <title>江城疾跑 · Wuhan Urban Parkour</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='10' fill='%23ff521b'/%3E%3Cpath d='M9 10h10l9 14-9 14H9l9-14zm15 0h9l9 14-9 14h-9l9-14' fill='white'/%3E%3C/svg%3E">
+</head>
+<body>
+  <main id="game" data-state="title">
+    <canvas id="world" aria-label="武汉城区跑酷三维场景"></canvas>
+    <canvas id="effects" aria-hidden="true"></canvas>
+    <div id="vignette"></div>
+    <div id="menu">
+      <div id="records">
+        <span data-icon="trophy"></span><span>最高分</span><b id="best">0</b>
+        <i></i><span data-icon="flag"></span><span>最远距离</span><b><span id="farthest">0</span><small> m</small></b>
+      </div>
+      <div id="splash">
+        <h1 aria-label="江城疾跑"><canvas id="logo" width="1800" height="560"></canvas></h1>
+        <div id="english"><i></i>WUHAN URBAN PARKOUR<i></i></div>
+        <div class="actions">
+          <button class="primary" id="start"><span data-icon="play"></span>开始奔跑<span class="speedmark"></span></button>
+          <button class="secondary" id="guide"><span data-icon="gamepad"></span>操作指南</button>
+        </div>
+      </div>
+      <div id="keys">
+        <span><kbd>←</kbd><kbd>→</kbd>变道</span>
+        <span><kbd>↑</kbd>跳跃 / 二段跳</span>
+        <span><kbd>↓</kbd>滑铲</span>
+        <span><kbd>E</kbd>冲刺</span>
+      </div>
+      <div id="location"><span data-icon="pin"></span>武汉长江大桥</div>
+    </div>
+    <section id="hud" hidden>
+      <div class="top-score">
+        <div><small>得分</small><strong id="score">0</strong></div>
+        <i></i>
+        <div><small>距离</small><strong id="distance">0</strong><em>m</em></div>
+        <div id="multiplier">×1</div>
+      </div>
+      <div id="route">
+        <div><span data-icon="pin"></span><strong id="area"></strong></div>
+        <div id="progress"><i></i></div>
+      </div>
+      <div id="bonus"></div>
+      <div id="announce"></div>
+      <div id="status"></div>
+      <div id="speed"><strong>0</strong> km/h</div>
+      <button id="dash" aria-label="热干面冲刺">
+        <span data-icon="bowl"></span>
+        <span class="energy"><span><b>热干面能量</b><em id="power">0%</em></span><span class="meter"><i></i></span></span>
+        <kbd>E</kbd>
+      </button>
+    </section>
+    <div id="overlay" hidden>
+      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+        <button id="close" class="tool" aria-label="关闭" data-icon="x"></button>
+        <div id="eyebrow"></div><h2 id="dialog-title"></h2>
+        <div id="content"></div>
+        <div id="choices"></div>
+      </section>
+    </div>
+    <nav id="tools">
+      <button id="atmosphere" class="tool" aria-label="切换天气氛围" aria-expanded="false"></button>
+      <button id="sound" class="tool" aria-label="静音"></button>
+      <button id="pause" class="tool" aria-label="暂停" data-icon="pause" hidden></button>
+      <div id="weathers" hidden></div>
+    </nav>
+    <div id="boot">正在点亮江城…</div>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
