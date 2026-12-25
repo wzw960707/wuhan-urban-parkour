@@ -164,3 +164,90 @@ h2 {font-size:8.7cqw;font-style:italic;margin:1.8cqw 0 5.3cqw;letter-spacing:.03
 }
 @media(pointer:coarse) {#keys {display:none} #dash kbd {display:none}}
 @media(max-width:360px) {#records>span:not([data-icon]) {display:none} .top-score {font-size:9px}}
+#hub {margin-top:5cqw;max-width:100%;font-size:clamp(12px,2.6cqw,18px);text-shadow:0 2px 8px #050c21;line-height:1.55}
+#wallet {color:#ffd574;font-weight:900;font-size:1.2em;display:inline-block}
+#notice {display:inline-block;margin-left:1em;color:#b9f8ff;font-size:.93em}
+#sections,.tabs,.line,.line>div:last-child,.gifts {display:flex;align-items:center;gap:.48em}
+#sections {margin:1.1em 0 .55em}
+#sections button,.chip {border:var(--line);border-radius:.8em;background:#0e1d37e3;font-weight:700;padding:.74em .95em;white-space:nowrap}
+#sections button:hover,.chip:not(:disabled):hover {background:#274568}
+#sections #mode-label,.selected {background:#183954;border-color:#75e4ff;color:#aef5ff}
+#loadout {color:#d0deef;letter-spacing:.02em}
+#hub .actions {margin-top:4cqw}
+button:disabled {cursor:default;opacity:.5}
+button.selected:disabled {opacity:1}
+#overlay {align-items:safe center;overscroll-behavior:contain}
+.dialog {max-height:calc(100dvh - 28px);overflow:auto;touch-action:pan-y;scrollbar-width:thin}
+#content {font-size:clamp(12px,3.52cqw,15px)}
+#content .hint {margin-top:.9em}
+.tabs {justify-content:center;margin:.55em auto 1em;flex-wrap:wrap}
+.chip {padding:.65em .82em;font-size:.95em}
+.line {justify-content:space-between;text-align:left;padding:.85em .1em;border-top:1px solid #9abbec33;gap:.4em}
+.line small {display:block;margin-top:.32em;color:#c5d9f4;line-height:1.55;font-size:.88em}
+.line>div:last-child {flex-shrink:0;color:#ffca65;justify-content:flex-end}
+.line input {width:55%;accent-color:var(--accent);touch-action:pan-y}
+.line input[type=number] {padding:.65em;border-radius:8px;border:var(--line);background:#09162b;color:white;font:inherit;user-select:text}
+.line output {min-width:3em;text-align:right}
+.line progress {display:block;accent-color:#ffac38;height:8px;width:12em;max-width:50cqw}
+.gifts {justify-content:center;margin-bottom:.8em}
+.gifts span {flex:1;border:var(--line);border-radius:10px;background:#172440;padding:.66em 0;font-weight:800}
+.gifts .lit {color:#ffd881;background:#7c461d;border-color:#ffbf50}
+#chain {height:4px;margin:.25em 0 0 .7em}
+#multiplier.hot {box-shadow:0 0 16px #ffc72bcd;color:#fffbc3}
+#objective,#race-info,#active,#tutorial,#chain-pop {position:absolute;border:var(--line);border-radius:14px;background:#0a1730ce;padding:.55em 1em}
+#objective,#tutorial,#chain-pop {left:50%;transform:translateX(-50%);white-space:nowrap}
+#objective {top:calc(var(--top) + 4.9em);color:#fff2ba}
+#tutorial {bottom:23%;color:#b5ffff;font-size:1.15em;border-color:#7ef7fe}
+#tutorial:empty {display:none}
+#chain-pop {top:42%;opacity:0;color:#a0ffff;font-size:1.43em;transition:opacity .18s,transform .25s;background:linear-gradient(90deg,transparent,#0c365cbd,transparent);border:0}
+#chain-pop.on {opacity:1;transform:translate(-50%,-.6em)}
+#race-info {right:var(--left);top:calc(var(--top) + 5em);color:#ffdb75}
+#active {right:var(--left);bottom:max(5.4vh,env(safe-area-inset-bottom));color:#a8faff;min-height:4em;border-color:#60def5}
+#speed {bottom:calc(max(5.4vh,env(safe-area-inset-bottom)) + 4.5em);background:transparent;border:none;backdrop-filter:none}
+#status {max-width:28vw;line-height:1.55}
+#game[data-state=revive] #eyebrow {letter-spacing:0}
+@media(max-aspect-ratio:93/100) {
+  #splash {top:12%;height:81%;width:min(90vw,53vh)}
+  #hub {position:absolute;bottom:0;width:100%;text-align:center;background:linear-gradient(transparent,#050e22a6 28%,transparent);padding-top:1em}
+  #hub .actions {position:relative}
+  #sections {justify-content:center;gap:1cqw}
+  #sections button {padding:.88em .62em}
+  #notice {margin-left:.64em}
+  #english {justify-content:center}
+}
+@media(max-width:780px),(max-aspect-ratio:93/100) {
+  #route {top:calc(var(--top) + 5.4em);left:var(--left);transform:none;font-size:1em;padding:.5em .86em;border-radius:11px}
+  #objective {top:calc(var(--top) + 9.55em);left:var(--left);transform:none;padding:.45em .65em}
+  #status {top:calc(var(--top) + 8.2em);max-width:40vw;right:var(--left);left:auto;text-align:right;font-size:1em;padding:.4em .65em}
+  #race-info {top:calc(var(--top) + 5.4em);padding:.45em .65em}
+  #announce {top:30%;font-size:1.05em;padding:.5em .8em}
+  #bonus {top:36%;font-size:1.1em}
+  #active kbd {display:none}
+}
+@media(max-height:610px) and (min-aspect-ratio:93/100) {
+  #splash {width:min(60vw,84vh)}
+  #hub {margin-top:2cqw;font-size:clamp(10px,3.1cqw,13px)}
+  #sections {margin:.5em 0;gap:.36em}
+  #sections button {padding:.6em .65em}
+  #keys,#location,#loadout {display:none}
+  #hub .actions {margin-top:2cqw}
+  #announce {top:34%;font-size:1em}
+  #bonus {top:44%;font-size:1em}
+  #chain-pop {top:55%}
+  #tutorial {bottom:12%}
+  #speed {display:none}
+}
+@media(max-width:430px) {
+  .line>div:last-child {flex-direction:column;align-items:stretch}
+  #sections button {padding:.84em .54em}
+  #records {max-width:70vw}
+  #eyebrow {font-size:11px}
+  #active {padding:.8em}
+}
+@media(max-width:350px) {
+  #sections {flex-wrap:wrap}
+  #notice {display:block}
+  .top-score {font-size:8.5px}
+  #game[data-state=playing] #atmosphere {display:none}
+  #hud {font-size:9.5px}
+}

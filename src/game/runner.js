@@ -36,7 +36,7 @@ function head() {
   k.ring(0,0.238,0,0.21,0.023,leather,undefined,0,0,0,PI)
   return k
 }
-function jacket() {
+function jacket(red,hot,darkRed) {
   const k=new Kit()
   rounded(k,0,0.062,0,0.432,0.26,0.32,0.084,fabric)
   rounded(k,0,0.306,0,0.483,0.494,0.335,0.115,red)
@@ -120,7 +120,22 @@ export class Runner {
   constructor(scene) {
     this.group=pivot(scene,0,0,0)
     this.pelvis=pivot(this.group,0,1,0)
-    this.torso=pivot(this.pelvis,0,0,0,jacket())
+    this.torso=pivot(this.pelvis,0,0,0)
+    this.outfits={}
+    for(const [id,palette] of Object.entries({runner:[red,hot,darkRed],guard:[0x197cec,0x49fcff,0x12246f],
+      courier:[0x00ba85,0x9aff6c,0x126357],neon:[0xac32ff,0xffdc33,0x45167e]})) {
+      this.outfits[id]=pivot(this.torso,0,0,0,jacket(...palette))
+    }
+    this.boards={}
+    for(const [id,color] of Object.entries({wave:0x26eafc,crane:0xffce42})) {
+      const deck=new Kit()
+      rounded(deck,0,0.12,0,0.52,0.09,1.48,0.04,color)
+      for(const side of [-1,1]) {
+        deck.box(side*0.21,0.1,0,0.05,0.06,1.45,color,light)
+        for(const end of [-1,1]) deck.tube(side*0.21,0.07,end*0.52,0.065,0.065,0.083,leather,undefined,10,0,0,PI/2)
+      }
+      this.boards[id]=pivot(this.group,0,0,0,deck)
+    }
     this.head=pivot(this.torso,0,0.627,-0.028,head())
     this.arms=[-1,1].map(s=>arm(this.torso,s))
     this.legs=[-1,1].map(s=>leg(this.pelvis,s))
@@ -136,6 +151,10 @@ export class Runner {
     this.phase+=dt*(p.dash>0?17.5:12.6+0.085*(p.speed-13))*(p.y>0?0.36:1)
     const phase=this.phase
     const wave=Math.sin(phase),stride=Math.cos(phase)
+    const outfit=p.gear.skin==='classic'?p.gear.hero:p.gear.skin
+    for(const id in this.outfits) this.outfits[id].visible=id===outfit
+    for(const id in this.boards) this.boards[id].visible=id===p.gear.board
+    const riding=p.gear.board!=='shoes'
     this.slide=damp(this.slide,p.slide>0?1:0,23)
     this.jump=damp(this.jump,p.y>0?1:0,16)
     const j=this.jump, s=this.slide, d=p.dash>0?1:0
@@ -145,7 +164,7 @@ export class Runner {
     this.group.rotation.z=damp(this.group.rotation.z,-turn,12)
     this.group.rotation.y=damp(this.group.rotation.y,-turn*0.74,10)
     this.group.visible=p.grace<=0 || (Math.floor(p.grace*12)%3!==0)
-    this.pelvis.position.y=pose(0.89+0.084*wave*wave,0.911,0.216)-p.land*0.14
+    this.pelvis.position.y=pose(riding?1.02:0.89+0.084*wave*wave,0.911,0.216)-p.land*0.14
     this.pelvis.rotation.x=p.flip>0 ? -PI*2*(1-p.flip/0.5) : 0
     this.torso.rotation.set(pose(-0.21-d*0.26,-0.37,1.02)-p.land*0.22,wave*0.18*(1-s),-stride*0.046)
     this.head.rotation.set(0.13+0.1*d, -wave*0.08,0)
@@ -158,8 +177,8 @@ export class Runner {
       const {hip,knee,ankle}=this.legs[i]
       const lift=(1+f)/2
       const flex=0.42+0.63*(1+t)+0.38*Math.max(0,-f)
-      hip.rotation.set(pose(0.27+0.8*f,0.57+side*0.83,1.45+i*0.69)+p.land*0.5,0,side*pose(0.078,0.15,0.17))
-      knee.rotation.x=pose(-flex,-1.48+0.24*side,-0.1-i*1.23)-0.6*p.land
+      hip.rotation.set(pose(riding?0.31+side*0.25:0.27+0.8*f,0.57+side*0.83,1.45+i*0.69)+p.land*0.5,0,side*pose(0.078,0.15,0.17))
+      knee.rotation.x=pose(riding?-0.62:-flex,-1.48+0.24*side,-0.1-i*1.23)-0.6*p.land
       ankle.rotation.x=pose(-0.11-lift*0.31+0.3*t,0.08,0.1)
     }
     this.shadow.position.x=p.x

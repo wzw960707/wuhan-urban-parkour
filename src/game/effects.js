@@ -5,6 +5,7 @@ export class Effects {
     this.canvas=canvas
     this.ctx=canvas.getContext('2d')
     this.particles=[]
+    this.rings=[]
     this.streaks=Array.from({length:72},()=>({angle:Math.random()*Math.PI*2,phase:Math.random(),size:0.07+Math.random()*0.21}))
     this.rain=Array.from({length:260},()=>({x:Math.random(),y:Math.random(),speed:Math.random()+0.47}))
     this.flash=0
@@ -17,11 +18,16 @@ export class Effects {
   clear() {
     this.flash=0
     this.particles.length=0
+    this.rings.length=0
   }
   burst(kind,player,camera) {
     const crash=['hit','crash','smash'].includes(kind)
     const coin=kind==='coin'
-    if(!crash&&!coin&& !['bowl','dash','magnet','double','land'].includes(kind)) return
+    if(['doubleJump','slide','drop','bomb','revive'].includes(kind)) {
+      const foot=new Vector3(player.x,player.y+0.12,0).project(camera)
+      this.rings.push({left:(foot.x+1)*innerWidth/2,top:(1-foot.y)*innerHeight/2,life:1,bomb:kind==='bomb'})
+    }
+    if(!crash&&!coin&&!['bowl','dash','magnet','double','land','tier','doubleJump','dodge'].includes(kind)) return
     if(crash) this.flash=0.4
     const v=new Vector3(player.x,player.y+(kind==='land'?0:1.07),0).project(camera)
     for(let i=0;i<(crash?41:coin?5:16);i++) {
@@ -31,7 +37,7 @@ export class Effects {
         col:kind==='land'?'#efdabe':i%2?'#ffab19':crash?'#ff5425':'#fff997'})
     }
   }
-  draw(p,time,dt,mode,menu) {
+  draw(p,time,dt,mode,menu,camera) {
     const w=innerWidth,h=innerHeight,c=this.ctx
     c.clearRect(0,0,w,h)
     if(mode===1) {
@@ -44,10 +50,29 @@ export class Effects {
       c.stroke()
     }
     if(menu) return
-    if(p.dash>0) {
+    if(p.focus||p.slow) {
+      const edge=c.createRadialGradient(w/2,h/2,0,w/2,h/2,Math.max(w,h)*0.6)
+      edge.addColorStop(0.3,'#22e4ff00');edge.addColorStop(1,p.focus?'#81fffed9':'#5350c485')
+      c.fillStyle=edge;c.fillRect(0,0,w,h)
+    }
+    if(p.glow>0) {
+      const center=new Vector3(p.x,p.y+1,0).project(camera)
+      const left=(center.x+1)*w/2, top=(1-center.y)*h/2
+      const shine=c.createRadialGradient(left,top,1,left,top,h*0.19)
+      shine.addColorStop(0,p.peak>=5?'#ff62f2bd':'#fff380ae');shine.addColorStop(1,'#ffd54200')
+      c.fillStyle=shine;c.fillRect(0,0,w,h)
+    }
+    for(const ring of this.rings) {
+      const radius=h*(1-ring.life+0.1)*(ring.bomb?0.8:0.18)
+      c.globalAlpha=ring.life;c.beginPath();c.ellipse(ring.left,ring.top,radius,radius*0.24,0,0,Math.PI*2)
+      c.strokeStyle='#a7ffff';c.lineWidth=ring.life*5;c.stroke();ring.life-=dt*2.8
+    }
+    this.rings=this.rings.filter(ring=>ring.life>0)
+    c.globalAlpha=1
+    if(p.dash>0||p.slide) {
       const grad=c.createRadialGradient(w/2,h/2,h*0.25,w/2,h/2,Math.max(w,h)*0.66)
       grad.addColorStop(0,'#fe7e1300');grad.addColorStop(1,'#ff8026ca')
-      c.fillStyle=grad;c.fillRect(0,0,w,h)
+      if(p.dash) { c.fillStyle=grad;c.fillRect(0,0,w,h) }
       for(const s of this.streaks) {
         const x=Math.cos(s.angle)*w,y=Math.sin(s.angle)*h
         const r=0.21+((time*1.55+s.phase)%1)*0.47

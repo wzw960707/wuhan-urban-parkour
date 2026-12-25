@@ -20,9 +20,19 @@
       <div id="splash">
         <h1 aria-label="江城疾跑"><canvas id="logo" width="1800" height="560"></canvas></h1>
         <div id="english"><i></i>WUHAN URBAN PARKOUR<i></i></div>
+        <div id="hub">
+          <div id="wallet"></div>
+          <div id="notice"></div>
+          <div id="sections">
+            <button data-do="modes" id="mode-label"></button>
+            <button data-do="shop">装备</button><button data-do="tasks">任务</button>
+            <button data-do="ranking">榜单</button><button data-do="settings">音量</button>
+          </div>
+          <div id="loadout"></div>
         <div class="actions">
           <button class="primary" id="start"><span data-icon="play"></span>开始奔跑<span class="speedmark"></span></button>
           <button class="secondary" id="guide"><span data-icon="gamepad"></span>操作指南</button>
+        </div>
         </div>
       </div>
       <div id="keys">
@@ -30,6 +40,7 @@
         <span><kbd>↑</kbd>跳跃 / 二段跳</span>
         <span><kbd>↓</kbd>滑铲</span>
         <span><kbd>E</kbd>冲刺</span>
+        <span><kbd>F</kbd>主动道具</span>
       </div>
       <div id="location"><span data-icon="pin"></span>武汉长江大桥</div>
     </div>
@@ -38,7 +49,7 @@
         <div><small>得分</small><strong id="score">0</strong></div>
         <i></i>
         <div><small>距离</small><strong id="distance">0</strong><em>m</em></div>
-        <div id="multiplier">×1</div>
+        <div><div id="multiplier">×1</div><div class="meter" id="chain"><i></i></div></div>
       </div>
       <div id="route">
         <div><span data-icon="pin"></span><strong id="area"></strong></div>
@@ -47,10 +58,15 @@
       <div id="bonus"></div>
       <div id="announce"></div>
       <div id="status"></div>
+      <div id="objective"></div>
+      <div id="tutorial"></div>
+      <div id="chain-pop"></div>
+      <div id="race-info"></div>
+      <button id="active"><kbd>F</kbd><span></span></button>
       <div id="speed"><strong>0</strong> km/h</div>
       <button id="dash" aria-label="热干面冲刺">
         <span data-icon="bowl"></span>
-        <span class="energy"><span><b>热干面能量</b><em id="power">0%</em></span><span class="meter"><i></i></span></span>
+        <span class="energy"><span><b id="dash-label">热干面能量</b><em id="power">0%</em></span><span class="meter"><i></i></span></span>
         <kbd>E</kbd>
       </button>
     </section>

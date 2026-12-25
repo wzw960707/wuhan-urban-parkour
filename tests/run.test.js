@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Run, row, STEP, multi, dashDuration } from '../src/game/run.js'
 import { LANE, SECTION, sectionAt } from '../src/game/route.js'
+import { swipeDirection } from '../src/game/controls.js'
+import { eventFor, generateSection, levels, restStart } from '../src/game/events.js'
 
 function seeded(seed) {
   return ()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)
@@ -24,7 +26,8 @@ test('三道边界，空中快速转向与二段跳上限',()=>{
   assert.equal(p.lane,-1)
   assert.ok(p.x < -LANE*0.95&&p.y>1.5)
   run.input('right');run.input('right');run.input('jump');run.input('jump')
-  advance(run,0.4)
+  assert.equal(p.lane,0)
+  advance(run,0.15);run.input('right');advance(run,0.25)
   assert.ok(p.x>LANE*0.95&&p.y>3)
   assert.equal(p.jumps,2)
   advance(run,1.1)
@@ -148,4 +151,108 @@ test('无盾仅变道实跑 5 圈，验证移动载具、提速和地标循环',
   assert.equal(events.filter(e=>e==='enter').length,20)
   assert.equal(events.filter(e=>e==='soon').length,20)
   assert.equal(sectionAt(p.distance),0)
+})
+
+test('触屏分轴阈值、斜滑拒绝与键盘 / 触屏冷却独立',()=>{
+  assert.equal(swipeDirection(31,0,400,800),null)
+  assert.equal(swipeDirection(-32,2,400,800),'left')
+  assert.equal(swipeDirection(0,-47,400,800),null)
+  assert.equal(swipeDirection(4,-48,400,800),'jump')
+  assert.equal(swipeDirection(60,60,400,800),null)
+  for(const source of ['touch','keyboard']) {
+    const {run,p}=isolated()
+    run.input('left',source);advance(run,0.125);run.input('right',source)
+    assert.equal(p.lane,source==='touch'?0:-1)
+  }
+})
+
+test('落地前 100ms 内缓存跳跃，窗口外不排队',()=>{
+  for(const height of [0.8,1.5]) {
+    const {run,p,events}=isolated()
+    Object.assign(p,{jumps:2,y:height,vy:-10})
+    run.input('jump');advance(run,0.2)
+    assert.equal(p.jumps,height===0.8?1:0)
+    assert.equal(events.includes('jump'),height===0.8)
+  }
+})
+
+test('冲刺币翻倍，高连击加分，撞障减速，取消保留剩余能量',()=>{
+  const {run,p,events}=isolated()
+  p.energy=100;run.bonus(0,12)
+  run.input('dash');advance(run,1)
+  assert.equal(multi(p),4.5)
+  run.collect({kind:'coin'})
+  assert.equal(p.coins,2)
+  const speed=p.speed
+  run.collision({kind:'bus',length:3.55,closest:Infinity},0,0);run.step()
+  assert.ok(p.speed<speed&&events.includes('smash'))
+  run.input('dash')
+  assert.equal(p.dash,0)
+  assert.equal(p.energy,77)
+})
+
+test('极限闪避慢动作恰好 36 个固定步，倍率阶段只触发一次',()=>{
+  const {run,p,events}=isolated()
+  run.collision({kind:'low',length:0.18,closest:0.19},-1,0)
+  assert.equal(p.focus,0.3)
+  advance(run,0.3)
+  assert.ok(Math.abs(p.time-0.105)<1e-8)
+  assert.equal(p.focus,0)
+  for(let index=0;index<25;index++) run.collect({kind:'coin'})
+  assert.equal(events.filter(event=>event==='tier').length,3)
+  assert.equal(p.peak,5)
+  advance(run,3.3);assert.equal(multi(p),1)
+})
+
+test('同种子复现、每圈 1~2 次事件、过渡无障碍、高难度增密',()=>{
+  assert.deepEqual(new Run(undefined,{seed:22}).items,new Run(undefined,{seed:22}).items)
+  assert.notDeepEqual(new Run(undefined,{seed:22}).items,new Run(undefined,{seed:23}).items)
+  const counts=[],types=new Set()
+  for(const level of Object.keys(levels)) {
+    let rows=0
+    for(let section=0;section<40;section++) {
+      if(section%4===0) {
+        const specials=[0,1,2,3].map(offset=>eventFor(123,section+offset)).filter(Boolean)
+        assert.ok(specials.length>=1&&specials.length<=2)
+        specials.forEach(event=>types.add(event))
+      }
+      const start=SECTION*section
+      const {objects}=generateSection(start,0,123,level,false)
+      const rest=objects.filter(item=>item.z>=start+restStart)
+      assert.equal(rest.length,60)
+      assert.ok(rest.every(item=>item.kind==='coin'))
+      rows+=new Set(objects.filter(item=>!item.pickup).map(item=>item.target)).size
+    }
+    counts.push(rows)
+  }
+  assert.equal(types.size,3)
+  assert.ok(counts[2]>counts[1]&&counts[1]>counts[0])
+})
+
+test('事件无伤给徽章，碰撞只给分，主动沙漏单局一次',()=>{
+  for(const hit of [false,true]) {
+    const {run,p}=isolated()
+    run.input('active');advance(run,1);run.input('active')
+    assert.equal(p.activeReady,false)
+    assert.ok(Math.abs(p.slow-2)<1e-8)
+    assert.ok(Math.abs(p.time-0.5)<1e-8)
+    p.distance=95.99;run.step()
+    if(hit) p.hits++
+    p.distance=191.99;run.step()
+    assert.equal(p.events,1)
+    assert.equal(p.badges,hit?0:1)
+    assert.ok(p.score>=250)
+  }
+})
+
+test('限时按真实步数结束，巡礼固定种子和终点，结束后冻结',()=>{
+  const timed=new Run(undefined,{mode:'timed'})
+  timed.items=[];timed.next=Infinity;timed.input('active')
+  advance(timed,60)
+  assert.ok(timed.p.finished&&timed.p.time<60)
+  const tour=new Run(undefined,{mode:'tour',seed:2})
+  assert.deepEqual(tour.items,new Run(undefined,{mode:'tour',seed:999}).items)
+  tour.p.distance=959.98;tour.step();tour.step()
+  assert.equal(tour.p.distance,960)
+  assert.equal(tour.p.finished,true)
 })
