@@ -21,18 +21,17 @@
         <h1 aria-label="江城疾跑"><canvas id="logo" width="1800" height="560"></canvas></h1>
         <div id="english"><i></i>WUHAN URBAN PARKOUR<i></i></div>
         <div id="hub">
-          <div id="wallet"></div>
-          <div id="notice"></div>
+          <div class="actions">
+            <button class="primary" id="start"><span data-icon="play"></span><span id="start-label">开始奔跑</span><span class="speedmark"></span></button>
+            <button class="secondary" id="guide"><span data-icon="gamepad"></span>操作指南</button>
+          </div>
+          <div class="earnings"><div id="wallet"></div><div id="notice"></div></div>
           <div id="sections">
             <button data-do="modes" id="mode-label"></button>
-            <button data-do="shop">装备</button><button data-do="tasks">任务</button>
-            <button data-do="ranking">榜单</button><button data-do="settings">音量</button>
+            <button data-do="shop"><span data-icon="pack"></span>装备</button><button data-do="tasks"><span data-icon="tasks"></span>任务</button>
+            <button data-do="ranking"><span data-icon="trophy"></span>榜单</button><button data-do="settings"><span data-icon="sound"></span>音量</button>
           </div>
           <div id="loadout"></div>
-        <div class="actions">
-          <button class="primary" id="start"><span data-icon="play"></span>开始奔跑<span class="speedmark"></span></button>
-          <button class="secondary" id="guide"><span data-icon="gamepad"></span>操作指南</button>
-        </div>
         </div>
       </div>
       <div id="keys">
@@ -55,16 +54,15 @@
         <div><span data-icon="pin"></span><strong id="area"></strong></div>
         <div id="progress"><i></i></div>
       </div>
-      <div id="bonus"></div>
-      <div id="announce"></div>
-      <div id="status"></div>
-      <div id="objective"></div>
+      <div id="feedback" aria-live="polite">
+        <div id="announce"></div><div id="bonus"></div><div id="chain-pop"></div>
+      </div>
+      <div id="goals"><div id="objective"></div><div id="status"></div></div>
       <div id="tutorial"></div>
-      <div id="chain-pop"></div>
       <div id="race-info"></div>
       <button id="active"><kbd>F</kbd><span></span></button>
       <div id="speed"><strong>0</strong> km/h</div>
-      <button id="dash" aria-label="热干面冲刺">
+      <button id="dash" aria-label="热干面冲刺或取消">
         <span data-icon="bowl"></span>
         <span class="energy"><span><b id="dash-label">热干面能量</b><em id="power">0%</em></span><span class="meter"><i></i></span></span>
         <kbd>E</kbd>

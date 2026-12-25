@@ -1,6 +1,7 @@
 import * as T from 'three'
+import { LANE } from './route.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { Kit, light, PI, shade, random } from './geometry.js'
+import { Kit, light, PI, shade, random, glow } from './geometry.js'
 
 const red=0xff3513, hot=0xff5618, darkRed=0x9b231e, white=0xfff4dc
 const fabric=0x182039, leather=0x101527, cloth=0x2a344e, seam=0x535a71, skin=0xda7950, hair=0x211625
@@ -36,7 +37,7 @@ function head() {
   k.ring(0,0.238,0,0.21,0.023,leather,undefined,0,0,0,PI)
   return k
 }
-function jacket(red,hot,darkRed) {
+function jacket(red,hot,darkRed,neon) {
   const k=new Kit()
   rounded(k,0,0.062,0,0.432,0.26,0.32,0.084,fabric)
   rounded(k,0,0.306,0,0.483,0.494,0.335,0.115,red)
@@ -71,9 +72,17 @@ function jacket(red,hot,darkRed) {
   k.box(-0.097,0.222,0.407,0.019,0.069,0.01,hot,undefined,0,0,-0.24)
   k.box(0,0.172,0.405,0.091,0.035,0.012,red)
   k.box(0,0.172,0.414,0.057,0.008,0.007,white)
+  if(neon) {
+    for(const s of [-1,1]) {
+      k.beam([s*0.19,0.51,0.365],[s*0.19,0.16,0.363],0.019,0.023,0xfa65ff,light)
+      k.beam([s*0.31,0.67,0.15],[s*0.1,0.59,0.34],0.029,0.026,0xffdc48,light)
+      k.panel(s*0.2,0.32,0.39,0.28,0.58,glow,0xa722ed)
+    }
+    k.box(0,0.14,0.402,0.315,0.022,0.02,0x66fcff,light)
+  }
   return k
 }
-function arm(torso,s) {
+function arm(torso,s,red,hot,darkRed) {
   const k=new Kit()
   k.ball(0,-0.032,0,0.121,0.151,0.121,hot,undefined,2)
   k.tube(0,-0.178,0,0.113,0.092,0.295,red)
@@ -116,72 +125,171 @@ function leg(root,s) {
   return {hip,knee,ankle}
 }
 
+function headgear(guard) {
+  const k=new Kit()
+  k.ball(0,0.365,0,0.238,0.235,0.239,guard?0x2249ac:0x058366,undefined,2)
+  k.tube(0,0.324,0,0.241,0.253,0.046,guard?0x62f5ff:0x153c3e,light,20)
+  if(guard) {
+    k.tube(0,0.274,0,0.253,0.236,0.052,0x10294b,undefined,20)
+    k.ring(0,0.353,0,0.239,0.021,white,light,0,PI/2,0,PI)
+    k.box(0,0.276,0.241,0.129,0.033,0.014,0xffb438,light)
+    for(const s of [-1,1]) k.box(s*0.224,0.226,0.026,0.063,0.164,0.153,0x23365e)
+  } else {
+    rounded(k,0,0.332,0.226,0.372,0.046,0.243,0.022,0x75ef7d,0,-0.14)
+    k.ball(0,0.6,0,0.042,0.022,0.042,0xdfff76,light,1)
+    for(const s of [-1,1]) k.beam([s*0.084,0.417,0.226],[0,0.48,0.211],0.025,0.021,white,light)
+  }
+  return k
+}
+
+function pack(guard) {
+  const k=new Kit()
+  if(guard) {
+    rounded(k,0,0.368,0.394,0.332,0.306,0.076,0.036,0x143878)
+    for(const s of [-1,1]) {
+      k.beam([0,0.49,0.439],[s*0.129,0.45,0.439],0.032,0.023,0x70fdff,light)
+      k.beam([s*0.129,0.45,0.439],[s*0.099,0.312,0.439],0.032,0.023,0x70fdff,light)
+      k.beam([s*0.099,0.312,0.439],[0,0.25,0.439],0.032,0.023,0x70fdff,light)
+      k.box(s*0.052,0.375,0.444,0.019,0.11,0.02,white,light)
+    }
+    k.box(0,0.394,0.444,0.173,0.019,0.02,white,light)
+  } else {
+    rounded(k,0,0.315,0.402,0.49,0.346,0.12,0.044,0x13514a)
+    rounded(k,0,0.364,0.461,0.461,0.211,0.055,0.024,0xffb12c)
+    for(const s of [-1,1]) {
+      k.beam([s*0.217,0.44,0.494],[0,0.321,0.494],0.026,0.02,white,light)
+      k.box(s*0.152,0.204,0.464,0.031,0.065,0.018,0xffdd8b)
+    }
+  }
+  return k
+}
+
+function board(wave) {
+  const k=new Kit(), tint=wave?0x49edff:0xffc640
+  rounded(k,0,0.136,0,0.574,0.091,1.62,0.045,wave?0x136fb9:0xb13228)
+  rounded(k,0,0.181,0,0.51,0.018,1.46,0.009,leather)
+  for(const end of [-1,1]) {
+    k.box(0,0.172,end*0.867,0.5,0.069,0.23,tint,light,-end*0.32)
+    for(const side of [-1,1]) {
+      k.tube(side*0.244,0.073,end*0.57,0.073,0.073,0.101,leather,undefined,10,0,0,PI/2)
+      k.tube(side*0.294,0.073,end*0.57,0.043,0.043,0.011,tint,light,10,0,0,PI/2)
+    }
+  }
+  for(const s of [-1,1]) {
+    k.box(s*0.271,0.167,0,0.04,0.036,1.62,tint,light)
+    if(wave) {
+      k.beam([s*0.254,0.145,0.45],[s*0.349,0.29,0.91],0.074,0.063,0xb0ffff,light)
+    } else {
+      for(let i=0;i<3;i++) k.beam([s*0.25,0.168,0.27+i*0.18],[s*(0.55-0.076*i),0.32,0.83+i*0.077],0.082,0.046,i===1?tint:white,light)
+    }
+    k.panel(s*0.246,0.112,0.79,0.55,0.4,glow,tint)
+  }
+  return k
+}
+
+const palettes={runner:[red,hot,darkRed],guard:[0x197cec,0x49fcff,0x12246f],
+  courier:[0x00ba85,0x9aff6c,0x126357],neon:[0xac32ff,0xffdc33,0x45167e]}
+const {lerp,damp,clamp}=T.MathUtils
+const pose=(run,air,slide,j,s)=>lerp(lerp(run,air,j),slide,s)
+
+// Solve the two leg segments in the sagittal plane. Shoes stay planted
+// through compression, and both bindings follow a board during flips.
+function plant(leg,drop,z,pitch,spread) {
+  const a=0.434,b=0.42
+  const length=clamp(Math.hypot(drop,z),0.02,a+b-0.00001)
+  const hip=Math.atan2(-z,drop)+Math.acos((a*a+length*length-b*b)/(2*a*length))
+  const knee=-Math.acos((length*length-a*a-b*b)/(2*a*b))
+  leg.hip.rotation.set(hip,0,spread)
+  leg.knee.rotation.x=knee
+  leg.ankle.rotation.x=pitch-hip-knee
+}
+
 export class Runner {
   constructor(scene) {
     this.group=pivot(scene,0,0,0)
-    this.pelvis=pivot(this.group,0,1,0)
+    this.spin=pivot(this.group,0,1,0)
+    const root=pivot(this.spin,0,-1,0)
+    this.pelvis=pivot(root,0,1,0)
     this.torso=pivot(this.pelvis,0,0,0)
     this.outfits={}
-    for(const [id,palette] of Object.entries({runner:[red,hot,darkRed],guard:[0x197cec,0x49fcff,0x12246f],
-      courier:[0x00ba85,0x9aff6c,0x126357],neon:[0xac32ff,0xffdc33,0x45167e]})) {
-      this.outfits[id]=pivot(this.torso,0,0,0,jacket(...palette))
+    for(const [id,palette] of Object.entries(palettes)) {
+      const jacketGroup=pivot(this.torso,0,0,0,jacket(...palette,id==='neon'))
+      this.outfits[id]={group:jacketGroup,arms:[-1,1].map(s=>arm(jacketGroup,s,...palette))}
     }
-    this.boards={}
-    for(const [id,color] of Object.entries({wave:0x26eafc,crane:0xffce42})) {
-      const deck=new Kit()
-      rounded(deck,0,0.12,0,0.52,0.09,1.48,0.04,color)
-      for(const side of [-1,1]) {
-        deck.box(side*0.21,0.1,0,0.05,0.06,1.45,color,light)
-        for(const end of [-1,1]) deck.tube(side*0.21,0.07,end*0.52,0.065,0.065,0.083,leather,undefined,10,0,0,PI/2)
-      }
-      this.boards[id]=pivot(this.group,0,0,0,deck)
-    }
+    this.boards={wave:pivot(root,0,0,0,board(true)),crane:pivot(root,0,0,0,board(false))}
     this.head=pivot(this.torso,0,0.627,-0.028,head())
-    this.arms=[-1,1].map(s=>arm(this.torso,s))
+    this.helmet=pivot(this.head,0,0,0,headgear(true))
+    this.cap=pivot(this.head,0,0,0,headgear(false))
+    this.plate=pivot(this.torso,0,0,0,pack(true))
+    this.satchel=pivot(this.torso,0,0,0,pack(false))
+    const scarf=new Kit()
+    scarf.box(0,0,0.241,0.109,0.032,0.482,0xffb629)
+    scarf.box(0,0.004,0.405,0.11,0.035,0.042,white,light)
+    this.scarf=pivot(this.torso,-0.209,0.678,0.22,scarf)
     this.legs=[-1,1].map(s=>leg(this.pelvis,s))
     this.shadow=new Kit().panel(0,0.04,0,1.6,2.05,shade,0x0a0813,0,-PI/2)
       .panel(0.25,0.037,0.96,1.06,3.51,shade,0x15101e,0,-PI/2,-0.21).bake()
-    scene.add(this.shadow)
-    this.phase=0
-    this.slide=0
-    this.jump=0
+    this.guard=new T.Mesh(new T.SphereGeometry(1,20,14),new T.ShaderMaterial({
+      transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+      uniforms:{strength:{value:0}},
+      vertexShader:`varying float rim;
+        void main(){
+          vec4 v=modelViewMatrix*vec4(position,1.);
+          rim=1.-max(dot(normalize(normalMatrix*normal),normalize(-v.xyz)),0.);
+          gl_Position=projectionMatrix*v;
+        }`,
+      fragmentShader:`uniform float strength; varying float rim;
+        void main(){ gl_FragColor=vec4(.24,.84,1.,strength*(.04+.86*rim*rim)); }`
+    }))
+    scene.add(this.shadow,this.guard)
+    this.reset()
+  }
+  reset() {
+    this.phase=this.jump=this.slide=this.lean=this.sprint=0
+    this.group.rotation.set(0,0,0)
   }
   update(p,dt) {
-    const damp=(a,b,f)=>T.MathUtils.damp(a,b,f,dt)
-    this.phase+=dt*(p.dash>0?17.5:12.6+0.085*(p.speed-13))*(p.y>0?0.36:1)
-    const phase=this.phase
-    const wave=Math.sin(phase),stride=Math.cos(phase)
-    const outfit=p.gear.skin==='classic'?p.gear.hero:p.gear.skin
-    for(const id in this.outfits) this.outfits[id].visible=id===outfit
-    for(const id in this.boards) this.boards[id].visible=id===p.gear.board
     const riding=p.gear.board!=='shoes'
-    this.slide=damp(this.slide,p.slide>0?1:0,23)
-    this.jump=damp(this.jump,p.y>0?1:0,16)
-    const j=this.jump, s=this.slide, d=p.dash>0?1:0
-    const pose=(run,air,slide)=>T.MathUtils.lerp(T.MathUtils.lerp(run,air,j),slide,s)
-    const turn=T.MathUtils.clamp((p.lane*2.65-p.x)*0.38,-0.44,0.44)
+    this.phase+=dt*(riding?4.2:12.6+0.14*(p.speed-13))*(p.y>0?0.4:1)
+    const wave=Math.sin(this.phase),stride=Math.cos(this.phase)
+    const outfit=p.gear.skin==='classic'?p.gear.hero:p.gear.skin
+    for(const id in this.outfits) this.outfits[id].group.visible=id===outfit
+    for(const id in this.boards) this.boards[id].visible=id===p.gear.board
+    this.helmet.visible=this.plate.visible=p.gear.hero==='guard'
+    this.cap.visible=this.satchel.visible=this.scarf.visible=p.gear.hero==='courier'
+    this.scarf.rotation.set(-0.14+wave*0.22,-0.41+stride*0.21,0)
+    const j=this.jump=damp(this.jump,p.y>0?1:0,18,dt)
+    const s=this.slide=damp(this.slide,p.slide>0?1:0,p.slide?31:18,dt)
+    const d=this.sprint=damp(this.sprint,p.dash?1:0,12,dt)
+    const turn=clamp((p.lane*LANE-p.x)*0.33,-0.55,0.55)
+    this.lean=damp(this.lean,-turn,17,dt)
     this.group.position.set(p.x,p.y,0)
-    this.group.rotation.z=damp(this.group.rotation.z,-turn,12)
-    this.group.rotation.y=damp(this.group.rotation.y,-turn*0.74,10)
-    this.group.visible=p.grace<=0 || (Math.floor(p.grace*12)%3!==0)
-    this.pelvis.position.y=pose(riding?1.02:0.89+0.084*wave*wave,0.911,0.216)-p.land*0.14
-    this.pelvis.rotation.x=p.flip>0 ? -PI*2*(1-p.flip/0.5) : 0
-    this.torso.rotation.set(pose(-0.21-d*0.26,-0.37,1.02)-p.land*0.22,wave*0.18*(1-s),-stride*0.046)
-    this.head.rotation.set(0.13+0.1*d, -wave*0.08,0)
+    this.group.rotation.set(0,this.lean*0.6+(riding?wave*0.09:0),this.lean*0.24)
+    this.spin.rotation.x=p.flip?-PI*2*(1-p.flip/0.5):riding?clamp(-p.vy*0.021,-0.23,0.18)*j:0
+    const rest=riding?1.033+0.021*wave:0.884+0.084*wave*wave
+    const hipY=pose(rest,riding?0.911:0.88,riding?0.52:0.343,j,s)-p.land*(1-s)*0.13
+    this.pelvis.position.y=hipY
+    this.torso.rotation.set(pose(-0.19-d*0.26,-0.32,1.02,j,s)-p.land*0.18*(1-s)+p.drag*0.85,
+      (riding?-0.39+wave*0.08:wave*0.18)*(1-s),this.lean*0.78-stride*0.04)
+    this.head.rotation.set(0.13+0.1*d-s*0.51, riding?0.26:-wave*0.08,0)
     for(let i=0;i<2;i++) {
       const side=i*2-1, f=side*wave, t=side*stride
-      const {upper,lower}=this.arms[i]
-      upper.rotation.set(pose(-0.37-0.96*f-0.39*d,-0.29-side*0.96,-1.64),0,
-        side*pose(0.23+0.096*t,0.61,0.36))
-      lower.rotation.x=pose(1.32+0.15*f,1.06,0.22)
-      const {hip,knee,ankle}=this.legs[i]
-      const lift=(1+f)/2
-      const flex=0.42+0.63*(1+t)+0.38*Math.max(0,-f)
-      hip.rotation.set(pose(riding?0.31+side*0.25:0.27+0.8*f,0.57+side*0.83,1.45+i*0.69)+p.land*0.5,0,side*pose(0.078,0.15,0.17))
-      knee.rotation.x=pose(riding?-0.62:-flex,-1.48+0.24*side,-0.1-i*1.23)-0.6*p.land
-      ankle.rotation.x=pose(-0.11-lift*0.31+0.3*t,0.08,0.1)
+      const {upper,lower}=this.outfits[outfit].arms[i]
+      upper.rotation.set(pose(riding?-0.16+0.46*side:-0.37-0.96*f-0.39*d,-0.29-side*0.96,-1.64,j,s),0,
+        side*pose(riding?0.92+0.14*f:0.23+0.096*t,0.75,0.36,j,s))
+      lower.rotation.x=pose(riding?0.45:1.32+0.15*f,1.06,0.22,j,s)
+      const swing=Math.max(0,t)
+      const footY=riding?0.31:pose(0.12+0.069*f*f+0.445*swing**1.5,0.44+0.135*side,0.142,j,s)
+      const footZ=riding?side*0.311:pose(-0.294*f+0.28*swing,-side*0.41,-0.797+i*0.26,j,s)
+      plant(this.legs[i],hipY-footY,footZ,riding?0:pose(-swing*0.91,-0.45,0.23,j,s),side*(riding?0.034:0.073))
     }
     this.shadow.position.x=p.x
     this.shadow.scale.setScalar(1/(1+p.y*0.19))
+    this.guard.visible=p.grace>0
+    if(this.guard.visible) {
+      this.guard.position.set(p.x,p.y+1.02-s*0.41,0)
+      this.guard.scale.set(0.83,1.23-s*0.47,1.03+s*0.28)
+      this.guard.material.uniforms.strength.value=Math.min(1,p.grace*4)*(0.7+0.23*Math.cos(p.grace*10))
+    }
   }
 }

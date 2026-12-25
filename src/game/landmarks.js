@@ -36,9 +36,24 @@ export function street(k,variant) {
     const yaw=-s*PI/2
     k.box(s*7.5,0,-20,4.62,0.28,40,stone)
     k.box(s*5.27,0.103,-20,0.17,0.16,40,cream)
+    if(variant===2&&s===-1) {
+      // Lower cornice and colonnade below the clock leave an open sightline.
+      k.box(-14,4.95,-20,9,9.9,40,0xc49c7d)
+      k.panel(-9.48,5.15,-20,40,9.1,facades[0],0xffffff,yaw,0,0,4,1)
+      for(let j=0;j<=10;j++) {
+        const z=-4*j
+        k.tube(-8,4.35,z,0.38,0.51,8.7,cream)
+        for(const y of [0.56,8.15]) k.box(-8,y,z,1.05,1.1,1.13,stone)
+        k.panel(-7.68,3.73,z,3.58,7,glow,0x703811,yaw)
+      }
+      for(const y of [8.84,9.74,10.04]) k.box(-8.34,y,-20,2.61,0.24,40,cream)
+      k.panel(-7,9.34,-27,5.56,1.36,label('江汉关','#432a23','#ffe6af'),0xffffff,yaw)
+      for(const z of [-7,-21,-34]) lamp(k,-5.6,z)
+      continue
+    }
     for(let i=0;i<4;i++) {
       const z=-5-i*10, id=(i+variant*4+(s===1?2:0))%8
-      const high=12+(id%3)*2, tint=id%2 ? 0xd1a686 : 0xefd1a8
+      const high=(s===-1?10:12)+(id%3)*2, tint=id%2 ? 0xd1a686 : 0xefd1a8
       k.box(s*14.5,high/2,z,10,high,9.98,tint)
       k.panel(s*9.48,2.36,z,9.8,4.66,facades[0],0xffffff,yaw,0,0,1,1/3)
       k.box(s*9.95,high*0.5+2.54,z,4.52,high-5.08,10,tint)
@@ -58,9 +73,20 @@ export function street(k,variant) {
       k.box(s*6.38,3.84,z,0.82,2.95,0.17,0x201f30)
       k.panel(s*6.38,3.84,z+0.094,0.8,2.88,label(signs[id],...neon[id%4],true))
       k.panel(s*6.38,3.84,z+0.1,2.2,5,glow,id%4===1?0x0d897f:0xa63013)
-      if(i%2===0) tree(k,5.91*s,z+2.45,id+138)
+      if(i%2===0) tree(k,6.65*s,z+2.45,id+138)
       lamp(k,5.53*s,z-3.24)
     }
+  }
+  if(variant===1) {
+    // Strings of warm bulbs in the arcade. Clear the full double jump.
+    for(let i=-8;i<8;i++) {
+      const y=8.4+i*i*0.025, x=i*0.91
+      k.beam([x,y,-31],[x+0.91,8.4+(i+1)**2*0.025,-31],0.038,0.038,0x59352b)
+      k.ball(x,y-0.1,-31,0.088,0.16,0.088,0xffe0a3,light)
+      k.panel(x,y-0.09,-30.91,1.42,1.42,glow,0xff9044)
+    }
+    k.panel(-5.77,6.34,-31,3.29,0.87,label('江汉路','#752115','#ffe6a8'))
+    k.beam([-7.54,6.83,-31],[-4.08,6.83,-31],0.09,0.11,0x412f3e)
   }
 }
 
@@ -90,6 +116,8 @@ export function customsHouse() {
       k.tube(s*3.48,21.7,t*3.48,0.56,0.7,14.5,cream)
       k.tube(s*2.71,31.33,t*2.71,0.4,0.41,4.5,cream)
     }
+    k.ring(0,26.3,s*3.87,2.61,0.127,gold,light)
+    k.ring(s*3.87,26.3,0,2.61,0.127,gold,light,0,PI/2)
     k.panel(0,26.3,3.83*s,5.13,5.13,face,0xffffff,s===1?0:PI)
     k.panel(3.83*s,26.3,0,5.13,5.13,face,0xffffff,s*PI/2)
   }
@@ -97,6 +125,7 @@ export function customsHouse() {
     k.box(0,y,0,8.6,0.45,8.6,cream)
     k.box(0,y+0.27,0,8.35,0.12,8.35,yellow,light)
   }
+  k.panel(0,13.67,3.85,6.12,1.8,label('江汉关','#503932','#ffe3a0'))
   k.box(0,31.28,0,4.55,4.08,4.55,gold,light)
   k.ball(0,33,0,4.16,3.64,4.16,0x537269,undefined,2)
   k.tube(0,37.6,0,0.06,0.6,3.5,gold)
@@ -165,6 +194,7 @@ export function yellowCrane() {
     k.box(0,y,0,r*2.51,0.33,r*2.51,0x913523)
     k.box(0,y+3.74,0,r*2.38,0.47,r*2.38,red)
     roof(k,y+3.78,i===4?3:2.03,r*1.43)
+    for(const side of [-1,1]) lantern(k,side*r*1.31,y+3.45,r*1.31)
     if(i===4) {
       k.box(0,y+6.31,0,4.32,1.96,4.32,red)
       roof(k,y+6.59,3.67,r*1.06)
@@ -188,7 +218,7 @@ export function hill(k,variant) {
     for(let j=0;j<4;j++) {
       const z=-j*10-4
       k.ball(s*17,0.1,z,9.9,6.35,10,0x39533e,undefined,1)
-      tree(k,s*6.17,z,123*j+35*(variant+1)+s,true)
+      if(s<0||variant!==2) tree(k,s*6.94,z,123*j+35*(variant+1)+s,true)
       k.box(s*5.46,2.2,z-2,0.18,4.4,0.18,red)
       k.box(s*5.24,4.23,z-2,1.35,0.12,0.14,red)
       lantern(k,s*4.86,3.41,z-2)
@@ -202,19 +232,30 @@ export function gate() {
     k.tube(s*4.82,3,0,0.296,0.32,6,red)
     k.tube(s*4.82,0.52,0,0.41,0.54,1.05,stone)
     k.beam([s*4.82,3.39,0],[s*3.48,5.01,0],0.24,0.3,red)
-    lantern(k,3.12*s,4.41,0)
+    lantern(k,3.9*s,4.41,0)
   }
   k.box(0,5.46,0,12.4,1.05,0.64,red)
   k.box(0,6.39,0,13.66,0.84,1.94,0x4d4250)
   k.box(0,6.04,0,13.82,0.12,2.08,yellow,light)
   k.panel(0,5.49,0.34,3.43,0.97,label('蛇山古道','#293041','#ffdf85'))
-  return k.bake()
+  const arch=k.bake()
+  arch.scale.y=1.44
+  return arch
 }
 
 export function modern(k,variant) {
   const rand=random(variant*153+92)
   for(const s of [-1,1]) {
-    k.box(s*8.77,0,-20,7,0.29,40,0x807e99)
+    k.box(s*8.72,0,-20,7.12,0.29,40,0x807e99)
+    if(variant===2&&s===1) {
+      k.box(17,0,-20,10,0.29,40,0x6f809f)
+      for(let i=0;i<6;i++) {
+        k.box(5.59,0.46,-3.33-6.66*i,0.22,0.69,6.6,0x293260)
+        k.box(5.59,0.83,-3.33-6.66*i,0.22,0.05,6.6,i%2?0xff61ac:0x36f2fa,light)
+        k.panel(5,0.04,-3.33-6.66*i,4,8,glow,i%2?0xae2565:0x1383a0,0,-PI/2)
+      }
+      continue
+    }
     for(let i=0;i<4;i++) {
       const x=s*(13+rand()*3), z=-i*10-5, h=12+rand()*26
       const color=i%2?0x5efaff:0xf849b5
@@ -241,6 +282,10 @@ export function modern(k,variant) {
 export function galaxy() {
   const k=new Kit()
   k.tube(0,5,0,2.35,3.94,10,0x565676)
+  for(let i=0;i<5;i++) {
+    k.ring(0,1.15+i*1.48,0,3.8-i*0.224,0.084,0x66f9ff,light,PI/2)
+  }
+  k.panel(-1.72,5.5,3.83,6.22,1.55,label('光谷广场','#1d2347','#a1fbff'),0xffffff,-0.42)
   for(let i=0;i<14;i++) {
     const a=i*PI/14
     k.ring(0,15,0,6,0.087,i%3===0?0xff75c5:0x54efff,light,0,a,0,2*PI,48)
@@ -260,6 +305,10 @@ export function train() {
     k.box(0,-0.57,z,3.01,0.173,8.94,0x55e4ff,light)
     for(let j=-3;j<=3;j++) k.box(1.5,0.02,z+j*1.15,0.06,0.64,0.85,yellow,light)
   }
-  for(const s of [-1,1]) k.panel(s, -0.73,4.54,3.2,2.2,glow,0xffe282)
+  k.panel(0,0.9,4.46,2.14,0.5,label('光谷专线','#10283d','#8ffffa'))
+  for(const s of [-1,1]) {
+    k.box(s, -0.73,4.45,0.51,0.16,0.12,0xfff6c3,light)
+    k.panel(s, -0.73,4.54,3.2,2.2,glow,0xffe282)
+  }
   return k.bake()
 }

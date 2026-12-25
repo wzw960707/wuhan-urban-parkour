@@ -1,14 +1,18 @@
 import * as T from 'three'
 import { canvas, mapped, random, texture } from './geometry.js'
 
-export const uniforms = { uTime:{value:0}, uMode:{value:0} }
+export const uniforms = { uTime:{value:0}, uMode:{value:0}, uDistance:{value:0}, uAccent:{value:new T.Vector3()} }
+// Bake every storefront and vehicle sign into one texture. A gutter on
+// each cell prevents colour bleed when the label is sampled obliquely.
 const signs = new Map()
+const signSheet=canvas(2048,1536,()=>{})
+const atlas=mapped(signSheet)
 export const font = '"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif'
 export function label(text, bg='#aa271c', fg='#ffe9ac', vertical=false) {
   const key = text+bg+fg+vertical
   if(signs.has(key)) return signs.get(key)
-  const width = vertical ? 128 : 512, height = vertical ? 512 : 128
-  const mat = mapped(canvas(width,height,(c,w,h)=>{
+  const width = vertical ? 120 : 504, height = vertical ? 504 : 120
+  const surface = canvas(width,height,(c,w,h)=>{
     c.fillStyle = bg
     c.fillRect(0,0,w,h)
     c.strokeStyle=fg
@@ -20,13 +24,25 @@ export function label(text, bg='#aa271c', fg='#ffe9ac', vertical=false) {
     c.textAlign='center'
     c.textBaseline='middle'
     c.shadowColor=fg
-    c.shadowBlur=8
-    c.font='900 '+Math.min(82,440/text.length)+'px '+font
+    c.shadowBlur=2
+    c.font='900 '+Math.min(85,462/text.length)+'px '+font
     if(vertical) {
       const spacing = Math.min(111,460/text.length)
-      ;[...text].forEach((s,i)=>c.fillText(s,64,250+(i+0.5-text.length/2)*spacing))
-    } else c.fillText(text,256,57,465)
-  }), {side:T.DoubleSide})
+      ;[...text].forEach((s,i)=>c.fillText(s,w/2,h/2-5+(i+0.5-text.length/2)*spacing))
+    } else c.fillText(text,w/2,h/2-6,w-38)
+  })
+  const x=(signs.size%4)*512, y=Math.floor(signs.size/4)*128
+  if(y>=signSheet.height) throw new RangeError('Sign atlas full')
+  const c=signSheet.getContext('2d')
+  c.fillStyle=bg
+  c.fillRect(x,y,512,128)
+  c.save()
+  c.translate(x+4,y+4)
+  if(vertical) { c.translate(504,0);c.rotate(Math.PI/2) }
+  c.drawImage(surface,0,0)
+  c.restore()
+  atlas.map.needsUpdate=true
+  const mat={atlas,vertical,x:(x+4)/2048,y:1-(y+124)/1536,w:504/2048,h:120/1536}
   signs.set(key,mat)
   return mat
 }
@@ -54,12 +70,21 @@ function pavement(road) {
     c.fillStyle='#35394a'
     c.fillRect(0,0,w,h)
     if(!road) {
+      // Inlaid studs continue the same three lanes across the stone streets.
       for(let i=0;i<h;i+=32) for(let j=-40;j<w;j+=80) {
         const x = j+((i/32)%2)*40
         c.fillStyle='hsl(227 12% '+(32+rand()*15)+'%)'
         c.fillRect(x,i,79,31)
         stroke(c,x,i+1,x+79,i+1,'#9ca3b7',0.7)
         stroke(c,x+1,i,x+1,i+31,'#858492',0.8)
+      }
+      for(const x of [286,482]) {
+        for(let i=0;i<h;i+=128) {
+          c.fillStyle='#322e3d'
+          c.fillRect(x-4,i,8,72)
+          c.fillStyle='#f7d9a4'
+          c.fillRect(x-2,i,4,69)
+        }
       }
       for(const x of [58,710]) {
         c.fillStyle='#d7c39b'
@@ -122,7 +147,7 @@ function reflection(material, water) {
       vLocal=position;`)
     shader.fragmentShader = `
       varying vec3 vRoad; varying vec3 vLocal;
-      uniform float uMode; uniform float uTime; uniform sampler2D uNoise;
+      uniform float uMode; uniform float uTime; uniform float uDistance; uniform vec3 uAccent; uniform sampler2D uNoise;
       float n(vec2 p){return texture2D(uNoise,p).r;}
     `+shader.fragmentShader.replace('#include <fog_fragment>',`
       vec2 p=vLocal.xz;
@@ -136,20 +161,36 @@ function reflection(material, water) {
         float ripple=n(p*vec2(.002,.023)+vec2(.01,.033)*uTime)
           +.47*n(p*vec2(.008,.065)-vec2(.02,.044)*uTime);
         float path=exp(-abs(dir+.226)*7.);
+        float towers=pow(abs(sin(dir*31.+ripple*.4)),14.);
         float flare=pow(max(ripple-.55,0.),3.)*8.;
         gl_FragColor.rgb = blue*(.24+.42*ripple)+gold*(path*(.28+flare)+flare*.21);
         gl_FragColor.rgb += smoothstep(.81,.95,ripple)*vec3(.29,.2,.15);
+        gl_FragColor.rgb += towers*mix(gold,blue,sin(dir*87.)*.5+.5)*ripple*.35;
       ` : `
         float streak=n(p*vec2(.024,.09));
         float wetness = n(p*vec2(.004,.006))*.55 + streak*.35 + n(p*vec2(.08,.24))*.16;
-        float gloss = (smoothstep(.52,.8,wetness)*.92+.09)*(1.+rain);
-        float flash = exp(-abs(dir+.224)*9.);
-        float lamps = exp(-abs(abs(vRoad.x)-4.0)*2.5);
+        float gloss = (smoothstep(.50,.84,wetness)*.73+.055)*(1.+rain);
+        float flash = exp(-abs(dir+.224)*10.);
+        float lamps = exp(-abs(abs(p.x)-4.36)*2.2);
         float falloff = smoothstep(.3,7.,z);
-        gl_FragColor.rgb *= mix(vec3(.96,.96,1.08),vec3(.47,.46,.69),night);
-        gl_FragColor.rgb += (blue*.35+gold*(flash*1.88+lamps*1.35)) * gloss * falloff;
-        gl_FragColor.rgb += gold*(.22*flash+.09*lamps)*falloff;
-        gl_FragColor.rgb += vec3(.15,.12,.08)*step(1.5,uMode);
+        float track = uDistance-vRoad.z-cameraPosition.z;
+        float block = mod(track,240.);
+        float district = floor(mod(track,960.)/240.);
+        float modern = step(2.5,district);
+        float bridge = 1.-step(.5,abs(district-1.));
+        float tunnel = smoothstep(194.,203.,block)*(1.-smoothstep(235.,240.,block));
+        vec3 tv = vec3(.12,.84,1.);
+        vec3 tint = mix(gold,mix(tv,vec3(1.,.15,.62),step(0.,p.x)),modern);
+        float openSky = mix(.32,1.,bridge)*(1.-tunnel);
+        float edge = smoothstep(2.5,5.1,abs(p.x));
+        float special = smoothstep(90.,99.,block)*(1.-smoothstep(186.,196.,block));
+        vec3 strip = mix(uAccent*special,tv,tunnel);
+        gl_FragColor.rgb *= mix(vec3(.92,.93,1.04),vec3(.49,.50,.74),night);
+        gl_FragColor.rgb *= 1.-edge*.22-tunnel*.35;
+        gl_FragColor.rgb += (blue*.28+gold*flash*openSky*1.14+tint*lamps*.72) * gloss * falloff;
+        gl_FragColor.rgb += (gold*.13*flash*openSky+tint*.08*lamps)*falloff;
+        gl_FragColor.rgb += strip*(.042+(.22+gloss*.87)*edge+.14*gloss);
+        gl_FragColor.rgb += vec3(.095,.087,.065)*step(1.5,uMode);
       `}
       #include <fog_fragment>`)
   }

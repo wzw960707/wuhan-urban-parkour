@@ -24,6 +24,8 @@ export class Kit {
   }
 
   put(shape, color, material = solid, repeatX = 1, repeatY = 1) {
+    const region=material.atlas ? material : null
+    if(region) material=region.atlas
     if (!this.batches.has(material)) {
       this.batches.set(material, { vertices: [], normals: [], uvs: [], colors: [], indices: [] })
     }
@@ -38,7 +40,11 @@ export class Kit {
       data.vertices.push(v.x, v.y, v.z)
       v.fromBufferAttribute(n, i).applyNormalMatrix(normal)
       data.normals.push(v.x, v.y, v.z)
-      data.uvs.push(uv ? uv.getX(i) * repeatX : 0, uv ? uv.getY(i) * repeatY : 0)
+      const u=uv?uv.getX(i)*repeatX:0, vCoord=uv?uv.getY(i)*repeatY:0
+      if(region) {
+        const {x,y,w,h,vertical}=region
+        data.uvs.push(x+w*(vertical?vCoord:u),y+h*(vertical?1-u:vCoord))
+      } else data.uvs.push(u,vCoord)
       data.colors.push(c.r, c.g, c.b)
       if (!shape.index) data.indices.push(offset + i)
     }

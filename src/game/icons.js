@@ -1,4 +1,6 @@
 const art={
+  pack:'<rect x="4" y="5" width="16" height="16" rx="5"/><path d="M9 5V3h6v2M7 19v-5h10v5M9 10l3-2 3 2"/>',
+  tasks:'<path d="M10 6h10M10 12h10M10 18h10M3 5l1.5 2 3-4M3 11l1.5 2 3-4M3 17l1.5 2 3-4"/>',
   trophy:'<path d="M7 3h10v5c0 5-2 7-5 7s-5-2-5-7zM7 5H3v2c0 3 2 5 5 5m9-7h4v2c0 3-2 5-5 5m-4 3v5m-5 1h10"/>',
   flag:'<path d="M5 21V4c5-4 9 3 15 0v10c-6 4-11-4-15 0"/>',
   play:'<path fill="currentColor" stroke="none" d="M5 4.1Q5 1 8 2.6l13 7.8q2.6 1.6 0 3.2L8 21.4q-3 1.6-3-1.5z"/>',

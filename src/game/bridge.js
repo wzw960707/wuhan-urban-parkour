@@ -57,19 +57,19 @@ export function bridgeTile(k) {
   k.box(0,-7.87,-20,13,0.68,40,steel)
   for(const s of [-1,1]) {
     truss(k,s,-7.6,6.9,6.33)
-    truss(k,s,0.32,4.65,7.38)
+    truss(k,s,0.32,3.85,7.38)
     k.box(s*6.35,0.052,-20,2.4,0.17,40,0x999496)
     k.box(s*5.24,0.16,-20,0.24,0.32,40,0xb7b2aa)
     for(let i=0;i<40;i++) {
       k.box(s*5.245,0.183,-i-0.5,0.265,0.235,0.975,i%2?0x343441:0xe9b94d)
-      k.box(s*5.49,0.68,-i,0.064,1.07,0.068,edge)
+      k.box(s*5.49,0.61,-i,0.058,0.94,0.068,edge)
       if(i%4===0) {
-        k.box(s*5.48,0.69,-i,0.14,1.15,0.15,steel)
-        k.box(s*5.48,1.28,-i,0.17,0.08,0.18,0xffd588,light)
-        k.panel(s*5.48,1.28,-i+0.11,0.87,0.87,glow,0xff962c)
+        k.box(s*5.48,0.61,-i,0.14,1.08,0.15,steel)
+        k.box(s*5.48,1.18,-i,0.17,0.08,0.18,0xffd588,light)
+        k.panel(s*5.48,1.18,-i+0.11,0.87,0.87,glow,0xff962c)
       }
     }
-    for(const y of [0.44,0.86,1.21]) k.box(s*5.48,y,-20,0.11,0.082,40,y>1?cream:steel)
+    for(const y of [0.38,0.74,1.11]) k.box(s*5.48,y,-20,0.11,0.082,40,y>1?cream:steel)
     for(const z of [-3,-23]) lamp(k,s*5.84,z,true)
     for(const z of [-10,-30]) {
       k.box(s*3.85,0.009,z,0.12,0.01,0.29,0xf9db99,light)
@@ -117,13 +117,13 @@ export function bridgehead() {
   k.box(0,7.75,0,11.9,1.38,2.27,0xb39b7c)
   k.box(0,8.51,0,11.9,0.13,2.52,cream)
   k.box(0,7.08,0,11.9,0.11,2.51,0xffdb8e,light)
-  k.panel(0,7.8,1.18,7.2,1.34,label('武汉长江大桥','#5c2923','#ffdb86'))
+  k.panel(0,7.8,1.18,8.4,1.55,label('武汉长江大桥','#5c2923','#ffdb86'))
   return k.bake()
 }
 
 export function river() {
   const surface = new T.Mesh(new T.PlaneGeometry(420,320).rotateX(-PI/2),water)
-  surface.position.set(0,-12.3,-35)
+  surface.position.set(0,-6.34,-35)
   const k = new Kit()
   k.box(0,0,0,22,1.35,5,0x22253b)
   k.box(0,0.75,0,21.3,0.27,5,0xb6412a)
@@ -132,6 +132,12 @@ export function river() {
   k.box(8.6,4,0,1.14,1.69,1.1,steel)
   for(let i=0;i<5;i++) k.box(6.49+i*0.57,2.96,2.16,0.42,0.55,0.09,warm,light)
   k.panel(7.6,3,2.3,6,3,glow,0xff8e25)
+  for(const side of [-1,1]) {
+    k.tube(7.44,5.26,side,0.047,0.08,3.32,steel)
+    k.ball(7.44,6.96,side,0.11,0.11,0.11,0xff5140,light)
+    k.panel(7.44,7,side+0.2,1.7,1.7,glow,0xff4333)
+    k.panel(-9,0.024,side*2.7,14,0.36,glow,0xffba6f)
+  }
   const boat=k.bake()
   return {surface, boat}
 }

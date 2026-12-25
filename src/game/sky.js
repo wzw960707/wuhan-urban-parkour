@@ -2,11 +2,11 @@ import * as T from 'three'
 import { canvas, Kit, light, random, texture } from './geometry.js'
 
 export const weather = [
-  { name:'江城暮色', icon:'sunset', fog:0xe1a5a5, density:0.0109, ambient:0xffecff, ground:0xafa8d4, sun:0xffb26c, fill:0x82bfff, intensity:2.02, key:2.55,
+  { name:'江城暮色', icon:'sunset', fog:0xe1a5a5, density:0.0088, ambient:0xffecff, ground:0xafa8d4, sun:0xffb26c, fill:0x82bfff, intensity:2.02, key:2.55,
     sky:[[39,69,145],[101,126,196],[234,140,163],[255,195,128]], cloud:[78,77,148], rim:[255,179,137], buildings:['#aa7793','#735d85','#404772','#202e53'] },
-  { name:'霓虹雨夜', icon:'rain', fog:0x58528d, density:0.012, ambient:0x9baeff, ground:0x9280c6, sun:0xf555a6, fill:0x29bbff, intensity:1.59, key:1.45,
+  { name:'霓虹雨夜', icon:'rain', fog:0x58528d, density:0.0101, ambient:0x9baeff, ground:0x9280c6, sun:0xf555a6, fill:0x29bbff, intensity:1.59, key:1.45,
     sky:[[9,15,52],[32,39,93],[97,60,148],[209,95,161]], cloud:[15,24,62], rim:[90,58,143], buildings:['#5f4784','#463666','#2e2958','#161b3a'] },
-  { name:'晨雾过早', icon:'sun', fog:0xfbe3ce, density:0.0158, ambient:0xfff9ed, ground:0xbabedd, sun:0xffdb9f, fill:0xa7dfff, intensity:2.17, key:2.39,
+  { name:'晨雾过早', icon:'sun', fog:0xfbe3ce, density:0.0123, ambient:0xfff9ed, ground:0xbabedd, sun:0xffdb9f, fill:0xa7dfff, intensity:2.17, key:2.39,
     sky:[[64,139,200],[139,200,228],[252,201,165],[255,238,179]], cloud:[131,162,204], rim:[255,245,215], buildings:['#e1aea0','#b39ca9','#737f9b','#405475'] }
 ]
 
@@ -178,9 +178,11 @@ export class Sky {
     this.sun = new T.DirectionalLight()
     this.sun.position.set(-6,7,-9)
     this.fill = new T.DirectionalLight()
-    this.fill.position.set(7,4,4)
+    this.fill.position.set(5,4,6)
+    this.rim=new T.DirectionalLight(0xffddaa,0.6)
+    this.rim.position.set(-3,2,5)
     scene.fog = new T.FogExp2()
-    scene.add(this.back,this.hemi,this.sun,this.fill)
+    scene.add(this.back,this.hemi,this.sun,this.fill,this.rim)
     const k = new Kit()
     const rand = random(943)
     for(let i=0;i<12;i++) {
@@ -208,10 +210,14 @@ export class Sky {
     this.sun.color.set(p.sun)
     this.sun.intensity = p.key
     this.fill.color.set(p.fill)
-    this.fill.intensity = 1.07
+    this.fill.intensity = id===1?1.41:1.17
+    this.mode=id
     this.birds.visible = id!==1
   }
-  update(t) {
+  update(t,zone) {
+    const hue=zone==='rain'?0xffc344:zone==='narrow'?0xac76ff:zone==='carnival'?0xff654a:zone==='rest'?0x43f6ee:null
+    this.rim.color.set(hue??(this.mode===1?0xff91cc:0xffdec6))
+    this.rim.intensity=hue?1.16+Math.sin(t*5)*0.15:0.54
     this.birds.position.set((t*1.48+96)%200-100,22.6+Math.sin(t*0.33),-92)
   }
 }

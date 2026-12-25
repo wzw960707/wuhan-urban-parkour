@@ -5,7 +5,30 @@ export const controls={
 
 export function swipeDirection(dx,dy,width,height,config=controls.touch) {
   const horizontal=Math.abs(dx), vertical=Math.abs(dy)
-  if(horizontal>vertical*1.15&&horizontal>=width*config.horizontal) return dx<0?'left':'right'
-  if(vertical>horizontal*1.15&&vertical>=height*config.vertical) return dy<0?'jump':'slide'
+  if(horizontal>vertical*1.15&&horizontal>=Math.min(48,width*config.horizontal)) return dx<0?'left':'right'
+  if(vertical>horizontal*1.15&&vertical>=Math.min(50,height*config.vertical)) return dy<0?'jump':'slide'
   return null
+}
+
+const wheelThreshold={horizontal:8,vertical:8}
+
+// Events from a trackpad arrive in short bursts, often in lines rather than
+// pixels. A direction reversal is a new gesture even inside the quiet window.
+export class WheelGesture {
+  reset() {
+    this.until=0
+    this.x=this.y=0
+    this.direction=null
+  }
+  constructor() { this.reset() }
+  move(x,y,now) {
+    const dominant=Math.abs(x)>Math.abs(y)?(x<0?'left':'right'):(y<0?'jump':'slide')
+    if(now>this.until||(this.direction&&dominant!==this.direction&&Math.max(Math.abs(x),Math.abs(y))>=8)) this.reset()
+    this.until=now+110
+    if(this.direction) return null
+    this.x+=x
+    this.y+=y
+    this.direction=swipeDirection(this.x,this.y,1,1,wheelThreshold)
+    return this.direction
+  }
 }

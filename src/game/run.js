@@ -14,7 +14,9 @@ const clamp=(value,min,max)=>Math.max(min,Math.min(max,value))
 const lerp=(from,to,ratio)=>from+(to-from)*ratio
 const decay=(value,dt)=>value<=dt+1e-9?0:value-dt
 const gravity=speed=>Math.abs(speed)<1.8?17:27
-const heights={barrier:1.11,bikes:0.96,taxi:1.83,bus:5}
+const durations=['magnet','double','flip','slide','grace','drag','dash']
+const realtime=['focus','slow','turn','glow']
+const heights={barrier:1.11,bikes:0.96,taxi:1.83,bus:Infinity}
 
 function landingSoon(player) {
   let height=player.y, speed=player.vy
@@ -39,7 +41,7 @@ export class Run {
     const level=mode==='endless'?(options.level??'normal'):'normal'
     const risk=mode==='endless'&&!!options.risk
     this.p={x:0,y:0,lane:0,vy:0,jumps:0,land:0,flip:0,slide:0,grace:0,dash:0,
-      turn:0,steer:controls.keyboard.steer,buffer:0,drag:0,slow:0,focus:0,scale:1,glow:0,
+      turn:0,queuedTurn:null,steer:controls.keyboard.steer,buffer:0,drag:0,slow:0,focus:0,scale:1,glow:0,
       magnet:0,double:0,energy:gear.energy,shield:gear.shield+gear.extra,streak:0,comboTime:0,
       coins:0,picked:0,magnetCoins:0,coinValue:0,dodges:0,peak:1,hits:0,clean:0,events:0,badges:0,
       gear,activeReady:true,mode,level,risk,weekend,seed,section:0,event:eventFor(seed,0),zone:null,
@@ -51,7 +53,7 @@ export class Run {
   }
   generate() {
     const player=this.p
-    while(this.next<player.distance+135) {
+    while(this.next<player.distance+135 && (player.mode!=='tour'||this.next<tourLength)) {
       const result=generateSection(this.next,this.previous,player.seed,player.level,player.risk)
       this.previous=result.safe
       this.items.push(...result.objects)
@@ -60,10 +62,18 @@ export class Run {
   }
   input(key,source='keyboard') {
     const player=this.p, tuning=controls[source]??controls.keyboard
-    if(player.dead||player.finished) return
+    if(player.dead||player.finished||player.settled) return
     if(key==='left'||key==='right') {
       const lane=clamp(player.lane+(key==='left'?-1:1),-1,1)
-      if(player.turn||lane===player.lane) return
+      if(player.turn) {
+        // Allow the second half of a rapid two-lane swipe to arrive early.
+        if(player.turn<=0.075) {
+          player.queuedTurn=lane===player.lane?null:key
+          player.queuedSource=source
+        }
+        return
+      }
+      if(lane===player.lane) return
       player.lane=lane
       player.turn=tuning.turn
       player.steer=tuning.steer
@@ -100,7 +110,7 @@ export class Run {
       } else {
         let count=0
         for(const item of this.items) {
-          const ahead=item.target-player.distance
+          const ahead=(item.z??item.target)-player.distance
           if(!item.pickup&&!item.gone&&ahead>=-item.length&&ahead<=player.gear.radius) {
             item.gone=true
             count++
@@ -117,7 +127,12 @@ export class Run {
     player.revived=true
     player.shield=1
     player.grace=2.5
-    player.streak=player.buffer=0
+    player.streak=player.buffer=player.turn=player.focus=player.glow=0
+    player.queuedTurn=null
+    // The crashed model stays on screen until the revive decision.
+    for(const item of this.items) {
+      if(!item.pickup&&Math.abs(item.z-player.distance)<=item.length+0.27&&Math.abs(item.lane*LANE-player.x)<1.37) item.gone=true
+    }
     this.emit('revive','复活 · 保护 2.5s')
     return true
   }
@@ -179,6 +194,8 @@ export class Run {
         player.hits++
         player.streak=0
         if(player.shield) {
+          player.drag=0.23
+          player.glow=player.comboTime=0
           player.shield--
           player.grace=player.gear.protection
           this.emit('hit','护盾抵挡了一次碰撞')
@@ -200,7 +217,7 @@ export class Run {
   }
   move(dt) {
     const player=this.p
-    for(const key of ['magnet','double','flip','slide','grace','drag','dash']) player[key]=decay(player[key],dt)
+    for(const key of durations) player[key]=decay(player[key],dt)
     player.comboTime=decay(player.comboTime,dt)
     if(!player.comboTime&&player.streak) {
       player.streak=Math.max(0,Math.min(24,player.streak)-6)
@@ -240,16 +257,25 @@ export class Run {
       } else this.collision(item,dz,dx)
       if(player.dead) break
     }
-    this.items=this.items.filter(item=>!item.gone&&item.z>player.distance-11)
+    let count=0
+    for(const item of this.items) {
+      if(!item.gone&&item.z>player.distance-11) this.items[count++]=item
+    }
+    this.items.length=count
   }
   step(realDt=STEP) {
     const player=this.p
-    if(player.dead||player.finished) return
+    if(player.dead||player.finished||player.settled) return
     player.scale=player.focus?0.35:player.slow?0.5:1
     const dt=realDt*player.scale, last=player.distance
     player.elapsed+=realDt
     player.time+=dt
-    for(const key of ['focus','slow','turn','glow']) player[key]=decay(player[key],realDt)
+    for(const key of realtime) player[key]=decay(player[key],realDt)
+    if(!player.turn&&player.queuedTurn) {
+      const direction=player.queuedTurn
+      player.queuedTurn=null
+      this.input(direction,player.queuedSource)
+    }
     this.move(dt)
     player.distance+=player.speed*dt
     if(player.mode==='tour') player.distance=Math.min(tourLength,player.distance)
@@ -257,9 +283,12 @@ export class Run {
     if(!player.hits) player.clean=player.distance
     if(player.elapsed+1e-9>=player.trace.length&&player.trace.length<3601) player.trace.push(Math.round(player.distance))
     const area=sectionAt(player.distance)
-    if(mod(last,SECTION)<SECTION-42&&mod(player.distance,SECTION)>=SECTION-42) this.emit('soon','桥下补给 · 即将驶入 '+areas[(area+1)%4])
-    if(sectionAt(last)!==area) this.emit('enter',areas[area])
-    updateZone(player,last,this.emit)
+    const finalStretch=player.mode==='tour'&&player.distance>=tourLength-SECTION
+    if(mod(last,SECTION)<SECTION-42&&mod(player.distance,SECTION)>=SECTION-42) {
+      this.emit('soon',finalStretch?'最后 42 m · 冲向终点':'桥下补给 · 下一站 '+areas[(area+1)%4])
+    }
+    if(sectionAt(last)!==area&&!finalStretch) this.emit('enter',areas[area])
+    if(player.mode!=='tour'||player.distance<tourLength) updateZone(player,last,this.emit)
     if((player.mode==='timed'&&player.elapsed>=60-1e-9)||(player.mode==='tour'&&player.distance>=tourLength)) {
       player.finished=true
       this.emit('finish')
@@ -268,4 +297,35 @@ export class Run {
     this.generate()
     this.interact(dt)
   }
+}
+
+// Predict contact with the near face, not the centre of a moving vehicle.
+// Use the intended lane so the cue clears as soon as the player commits.
+export function approaching(player,items) {
+  if(player.dead||player.finished||player.dash||player.grace) return null
+  let nearest=null, seconds=1.05
+  for(const item of items) {
+    if(item.pickup||item.gone||item.lane!==player.lane) continue
+    const gap=item.z-player.distance-item.length-0.27
+    if(gap<=0) continue
+    const eta=gap/(player.speed*(1+(item.speed||0)))
+    if(eta>=seconds) continue
+    if(item.kind==='low') {
+      if(player.slide>eta&&player.y<0.11) continue
+    } else if(player.y+player.vy*eta-13.5*eta*eta>heights[item.kind]) continue
+    nearest=item
+    seconds=eta
+  }
+  return nearest
+}
+
+export function evadeDirection(item,items) {
+  if(item.kind==='low') return 'slide'
+  if(item.kind!=='bus'&&item.kind!=='taxi') return 'jump'
+  // A blocked outer lane may require crossing two lanes. Point inward first.
+  if(item.lane) return item.lane===1?'left':'right'
+  for(const other of items) {
+    if(!other.gone&&!other.pickup&&other.target===item.target&&other.lane) return other.lane===1?'left':'right'
+  }
+  return 'either'
 }

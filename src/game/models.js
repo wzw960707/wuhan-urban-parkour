@@ -96,15 +96,29 @@ function vehicle(bus) {
   }
   return k.bake()
 }
+// A stamped, bevelled face is much cheaper than two torus meshes on every
+// coin. All coins share three batches even during a full three-lane shower.
 function coin() {
+  const face=mapped(canvas(128,128,c=>{
+    const metal=c.createLinearGradient(25,0,100,128)
+    ;['#fffbc3','#ffec60','#ffa00b','#ffd943','#ff8809'].forEach((col,i)=>metal.addColorStop(i/4,col))
+    c.translate(64,64)
+    c.fillStyle=metal
+    c.beginPath();c.arc(0,0,63,0,PI*2);c.fill()
+    c.strokeStyle='#c46a0c';c.lineWidth=4
+    c.beginPath();c.arc(0,0,50,0,PI*2);c.stroke()
+    c.strokeStyle='#fff6a1';c.lineWidth=3
+    c.beginPath();c.arc(0,0,46,0,PI*2);c.stroke()
+    c.rotate(PI/4)
+    c.fillStyle='#b8580b';c.fillRect(-19,-19,41,41)
+    c.strokeStyle='#fffaca';c.lineWidth=8;c.strokeRect(-19,-19,38,38)
+    c.fillStyle='#fff4a6'
+    for(let i=0;i<4;i++) {c.rotate(PI/2);c.fillRect(29,-3,8,6)}
+  }),{alphaTest:0.55})
   const k=new Kit()
-  k.tube(0,0,0,0.322,0.322,0.095,0xff9b0d,light,22,PI/2)
-  for(const dir of [-1,1]) {
-    k.ring(0,0,dir*0.054,0.269,0.036,0xffec67,light,0,0,0,PI*2,20)
-    k.box(0,0,dir*0.062,0.194,0.194,0.033,0xffed96,light,0,0,PI/4)
-    k.box(0,0,dir*0.086,0.093,0.093,0.02,0xd77706,light,0,0,PI/4)
-    k.panel(0,0,dir*0.104,1.24,1.24,glow,0x9a5009,0,dir===1?0:PI)
-  }
+  k.tube(0,0,0,0.32,0.32,0.094,0xd67409,light,16,PI/2)
+  for(const side of [-1,1]) k.panel(0,0,side*0.05,0.66,0.66,face,0xffffff,side===1?0:PI)
+  k.panel(0,0,-0.06,1.42,1.42,glow,0xc3790e)
   return k.bake()
 }
 function pickup(type) {
@@ -142,34 +156,62 @@ function pickup(type) {
 export class Props {
   constructor(scene) {
     this.scene=scene
-    this.templates={ barrier:barrier(), low:lowGate(), bikes:bikes(), taxi:vehicle(false), bus:vehicle(true), coin:coin(),
+    this.templates={ barrier:barrier(), low:lowGate(), bikes:bikes(), taxi:vehicle(false), bus:vehicle(true),
       bowl:pickup('bowl'),magnet:pickup('magnet'),double:pickup('double') }
+    this.transform=new T.Object3D()
+    this.coins=coin().children.map(({geometry,material})=>{
+      // 102 m visible, at most three coins per two metres plus a magnet trail.
+      const batch=new T.InstancedMesh(geometry,material,192)
+      batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      batch.frustumCulled=false
+      scene.add(batch)
+      return batch
+    })
     this.used=new Map()
     this.free=Object.fromEntries(Object.keys(this.templates).map(k=>[k,[]]))
   }
-  update(items,distance,time) {
-    const visible=new Set(items.filter(item=>!item.gone&&item.z-distance<93&&item.z-distance>-9))
-    for(const [item,model] of this.used) {
-      if(visible.has(item)) continue
-      this.scene.remove(model)
-      this.used.delete(item)
-      this.free[item.kind].push(model)
-    }
-    for(const item of visible) {
-      if(!this.used.has(item)) {
-        const model=this.free[item.kind].pop()??this.templates[item.kind].clone()
+  update(items,distance,time,playerX=0) {
+    const turn=this.transform
+    let count=0
+    for(const model of this.used.values()) model.visible=false
+    for(const item of items) {
+      const dz=item.z-distance
+      if(item.gone||dz>=93||dz<=-9) continue
+      const x=item.lane*LANE, phase=time*3+item.z*0.09
+      if(item.kind==='coin') {
+        turn.position.set(x,item.y+Math.sin(phase)*0.061,-dz)
+        turn.rotation.y=Math.sin(phase+item.lane*0.3)*1.05
+        turn.updateMatrix()
+        for(const batch of this.coins) batch.setMatrixAt(count,turn.matrix)
+        count++
+        continue
+      }
+      // Once cleared, a gate or vehicle must never pass between the camera
+      // and the runner. The simulation still owns its full collision volume.
+      if(!item.pickup&&dz < -item.length-0.27&&Math.abs(x-playerX)<1.48) continue
+      let model=this.used.get(item)
+      if(!model) {
+        model=this.free[item.kind].pop()??this.templates[item.kind].clone()
         this.used.set(item,model)
         this.scene.add(model)
       }
-      const m=this.used.get(item), phase=time*3+item.z*0.09
-      m.position.set(item.lane*LANE,item.y,distance-item.z)
-      if(item.kind==='coin') {
-        m.rotation.y=phase
-        m.position.y+=Math.sin(phase)*0.061
-      } else if(item.pickup) {
-        m.rotation.y=Math.sin(phase)*0.52
-        m.position.y+=Math.sin(phase)*0.122
+      model.visible=true
+      model.position.set(x,item.y,-dz)
+      if(item.pickup) {
+        model.rotation.y=Math.sin(phase)*0.52
+        model.position.y+=Math.sin(phase)*0.122
       }
+    }
+    for(const batch of this.coins) {
+      batch.count=count
+      batch.visible=count>0
+      if(count) batch.instanceMatrix.needsUpdate=true
+    }
+    for(const [item,model] of this.used) {
+      if(model.visible) continue
+      this.scene.remove(model)
+      this.used.delete(item)
+      this.free[item.kind].push(model)
     }
   }
 }
