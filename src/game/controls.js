@@ -9,6 +9,14 @@ export const controls={
   touch:{turn:0.12,steer:17,slide:0.32,horizontal:0.08,vertical:0.06}
 }
 
+// Let the browser toggle native disclosures. Space still jumps while
+// running, even if the previous pointer action focused a HUD button.
+export function nativeActivation(target,key,state) {
+  if(key!=='Enter'&&key!=='Space') return false
+  return !!target.closest?.('summary')||
+    (key==='Enter'||state!=='playing')&&!!target.closest?.('button:focus-visible')
+}
+
 export function swipeDirection(dx,dy,width,height,config=controls.touch) {
   const horizontal=Math.abs(dx), vertical=Math.abs(dy)
   if(horizontal>vertical*1.15&&horizontal>=Math.min(48,width*config.horizontal)) return dx<0?'left':'right'

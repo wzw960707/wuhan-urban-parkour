@@ -29,11 +29,11 @@ export class RuinsScenery {
     this.root.add(show.group)
     return this.scenes[id]={view,show,road:makePaving(id,this.sky.uniforms.t),pool:[]}
   }
-  update(player,distance,t,menu,items,sky) {
+  update(player,distance,t,menu,items,sky,blend) {
     const {route,area}=player
     const next=menu?area:sectionAt(distance+SECTION,route)
     const offset=mod(distance,SECTION)
-    this.sky.update(sky,t,distance,area,next,menu?0:T.MathUtils.smoothstep(offset,153,SECTION))
+    this.sky.update(sky,t,distance,area,next,blend)
     const first=Math.floor(distance/TILE)-1
     const holes=items.filter(o=>o.kind==='chasm'&&!o.gone)
     for(let index=first;index<=first+4;index++) {

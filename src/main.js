@@ -1,11 +1,12 @@
 import './style.css'
 import { World } from './game/world.js'
+import { watchContext, watchPage } from './game/display.js'
 import { Run, STEP, tier, approaching, tutorialCue } from './game/run.js'
 import { dailySeed, dailyStart } from './game/ruins.js'
 import { Meta } from './game/meta.js'
 import { loadout } from './game/shop.js'
 import { levels } from './game/events.js'
-import { keyMap, swipeDirection, WheelGesture } from './game/controls.js'
+import { keyMap, nativeActivation, swipeDirection, WheelGesture } from './game/controls.js'
 import { Props } from './game/models.js'
 import { AudioFX } from './game/audio.js'
 import { Effects } from './game/effects.js'
@@ -36,7 +37,10 @@ const run=new Run((kind,message)=>{
     world.shake=kind==='hit'?0.63:1
     world.hitStop=Math.max(world.hitStop,kind==='hit'?.034:.045)
   }
-  if(kind==='smash') world.shake=0.36
+  if(kind==='smash') {
+    world.shake=Math.max(world.shake,.36)
+    world.hitStop=Math.max(world.hitStop,.025)
+  }
 },preview())
 audio.mix(profile)
 world.weather(profile.mode)
@@ -47,10 +51,38 @@ const wheel=new WheelGesture()
 const noItems=[]
 let gesture=null
 
+const contextLost=watchContext($('world'),()=>{
+  world.releaseLighting()
+  suspendRun()
+},()=>{
+  world.createLighting()
+  world.resize()
+  effects.clear()
+  accumulated=0
+  previous=performance.now()
+  dirty=true
+},message=>{
+  $('boot').textContent=message
+  $('boot').hidden=!message
+  $('overlay').inert=!!message
+})
+
 function clearInput() {
   wheel.reset()
   gesture=null
   run.p.queuedTurn=null
+}
+
+function suspendRun() {
+  clearInput()
+  audio.transport(false)
+  if(ui.state!=='playing') return
+  if(!run.p.dead) ui.set('paused',run.p)
+  else if(run.p.revived) settle()
+  else {
+    meta.refresh()
+    ui.set('revive',run.p)
+  }
 }
 
 function restartCamera() {
@@ -61,12 +93,14 @@ function restartCamera() {
   accumulated=crashTime=0
 }
 function settle() {
+  audio.transport(false)
   meta.settle(run.p)
   ui.set('over',run.p)
   clearInput()
   accumulated=0
 }
 function action(name,value) {
+  if(contextLost()) return
   const state=ui.state
   if(name==='sound'||name==='volume') {
     if(name==='sound') profile.muted=!profile.muted
@@ -99,7 +133,8 @@ function action(name,value) {
       run.p.gear=loadout(profile)
       dirty=true
       ui.set('shop')
-    }
+      ui.purchase(name,value)
+    } else ui.set('shop')
   } else if(name==='map'||name==='swapRun'||name==='ruinsStart') {
     meta.selectRoute(name==='ruinsStart'?name:'map',value)
     if(name==='swapRun') {
@@ -144,9 +179,8 @@ function action(name,value) {
       ui.refresh(run.p,0)
     }
     dirty=true
-  } else if(name==='pause'&&state==='playing'&&!run.p.dead) {
-    clearInput()
-    ui.set('paused',run.p)
+  } else if(name==='pause'&&state==='playing') {
+    suspendRun()
   } else if((name==='resume'||name==='back')&&state==='paused') {
     ui.set('playing',run.p)
     previous=performance.now()
@@ -158,7 +192,7 @@ function action(name,value) {
 }
 
 window.addEventListener('keydown',event=>{
-  if(event.ctrlKey||event.metaKey||event.altKey) return
+  if(contextLost()||event.ctrlKey||event.metaKey||event.altKey) return
   audio.unlock()
   const key=event.code, state=ui.state
   if(event.target.matches?.('input')&&key!=='Escape') {
@@ -168,8 +202,7 @@ window.addEventListener('keydown',event=>{
     }
     return
   }
-  if(key==='Tab') return
-  if(event.target.closest?.('button:focus-visible')&&(key==='Enter'||(key==='Space'&&state!=='playing'))) return
+  if(key==='Tab'||nativeActivation(event.target,key,state)) return
   if(keyMap[key]||['Escape','KeyP','Enter'].includes(key)) event.preventDefault()
   if(event.repeat) return
   if(key==='Escape'&&!$('weathers').hidden) { ui.dropdown(false);return }
@@ -208,26 +241,34 @@ window.addEventListener('wheel',e=>{
   const direction=wheel.move(e.deltaX*factor,e.deltaY*factor,performance.now())
   if(direction) action(direction,'touch')
 },{passive:false})
-window.addEventListener('resize',()=>{world.resize();effects.resize();dirty=true})
-window.addEventListener('blur',()=>action('pause'))
-window.addEventListener('pagehide',()=>{ profile.lastSeen=Date.now(); meta.save() })
-document.addEventListener('visibilitychange',()=>{
-  if(document.hidden) action('pause')
-  else {
-    meta.refresh()
-    if(ui.state!=='playing') ui.set(ui.state,run.p)
-  }
+window.addEventListener('resize',()=>{
+  if(!contextLost()) world.resize()
+  effects.resize()
+  if(ui.state==='title') ui.set('title')
+  dirty=true
+})
+watchPage(window,suspendRun,()=>{
+  audio.foreground(false)
+  meta.leave()
+},()=>{
+  audio.foreground(true)
+  meta.refresh(new Date(),true)
+  if(ui.state!=='playing') ui.set(ui.state,run.p)
   previous=performance.now()
 })
 
 // Fixed physics steps keep collisions independent of frame rate. Skip GPU work
 // under a frozen menu and never catch up time spent in a background tab.
 function frame(now) {
+  if(contextLost()) {
+    requestAnimationFrame(frame)
+    return
+  }
   const dt=previous?Math.min(0.1,Math.max(0,(now-previous)/1000)):0
   previous=now
   const menu=ui.state!=='playing'&&ui.state!=='paused'&&ui.state!=='revive'&&ui.state!=='over'
   const animating=ui.state==='title'||ui.state==='shop'
-  const ticking=ui.state==='playing'&&$('weathers').hidden
+  const ticking=ui.state==='playing'&&$('weathers').hidden&&!document.hidden
   audio.transport(ticking&&!run.p.dead)
   if(ticking) {
     accumulated+=dt
@@ -250,7 +291,7 @@ function frame(now) {
     const delta=animating?dt:ticking?dt*p.scale:0
     const danger=ticking?approaching(p,run.items):null
     const cue=tutorialCue(p,danger,run.items,profile.tutorial)
-    ui.prompt(p,cue,danger)
+    ui.prompt(p,cue,danger,run.items)
     props.update(menu?noItems:run.items,p.distance,p.ruins?p.time:world.time,p.x,cue,p.street==='steam',p.ruins)
     world.draw(p,delta,menu,ui.state==='shop',menu?noItems:run.items)
     effects.draw(p,world.time,delta,profile.mode,menu,world.camera,cue?null:danger,run.items,world.runner)

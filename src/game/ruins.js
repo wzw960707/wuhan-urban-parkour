@@ -25,6 +25,9 @@ export const paceModes={daily:'今日奇境挑战'}
 export const singleLap=mode=>mode==='tour'||mode==='daily'
 
 const lanes=[-1,0,1]
+// A characteristic encounter for each biome, followed by the seeded deck.
+const signature=['hammer','boulder','lintel','spikes','chasm','drum','guardian','hammer']
+export const ruinsRest=172
 const pick=(list,rand)=>list[Math.floor(rand()*list.length)]
 const treasure=(kind,lane,z,biome,y=kind==='coin'?1.02:1.14)=>({kind,lane,z,y,biome,pickup:true})
 export function ruinObstacle(kind,lane,z,biome,phase=0) {
@@ -33,7 +36,7 @@ export function ruinObstacle(kind,lane,z,biome,phase=0) {
 }
 
 // A lane marker at every target is always traversable, including when a
-// pendulum is at full extension. Never ask for two consecutive swipes.
+// pendulum is at full extension. Never require a two-lane swipe at a single row.
 export function ruinSection(start,previous,seed,level,risk,biome) {
   const section=start/SECTION
   const rand=seeded(seed^Math.imul(section+1,0x632be5ab))
@@ -46,20 +49,26 @@ export function ruinSection(start,previous,seed,level,risk,biome) {
   const density=levels[level].density*(risk?1.2:1)
   const gift=pick(['magnet','double'],rand)
   const power=Object.keys(artifacts)[(section+(seed>>>16))%4]
+  const intro=!start&&level==='normal'&&!risk
+  const opener=intro?'drum':signature[biome]
+  if(opener) deck.unshift(...deck.splice(deck.indexOf(opener),1))
   let z=start?24:35, index=0, cursor=0
   if(!start) {
     for(let i=6;i<=18;i+=3) objects.push(treasure('coin',0,i,biome))
   }
-  while(z<=170) {
-    const move=index===0||rand()<.6+density*.13
+  while(z<=ruinsRest-hazards.chasm.length-.1) {
+    const move=risk||index<=1||rand()<.6+density*.13
     const safe=move?pick(lanes.filter(l=>Math.abs(l-previous)===1),rand):previous
     const others=lanes.filter(l=>l!==safe)
     if(others[0]!==previous&&(others[1]===previous||rand()<.5)) others.reverse()
     const target=start+z
     // A raised shard above a broken lane is a voluntary precision jump.
     const shard=index===1
+    // The shard stays one swipe from the previous line, even on the
+    // outer lanes. Keep the alternative safe lane clear for non-jumpers.
+    if(index===2&&deck[cursor%deck.length]==='chasm') cursor++
     const first=shard?'chasm':deck[cursor++%deck.length]
-    const pair=(start||index>0)&&rand()<(level==='normal'?.43:level==='hard'?.76:1)
+    const pair=(start||index>0)&&(risk||rand()<(level==='normal'?.43:level==='hard'?.76:1))
     const kinds=[first]
     if(pair&&first!=='hammer') {
       let second=deck[cursor++%deck.length]
@@ -69,7 +78,9 @@ export function ruinSection(start,previous,seed,level,risk,biome) {
     kinds.forEach((kind,i)=>objects.push(ruinObstacle(kind,others[i],target,biome,rand()*Math.PI*2)))
     if(shard) objects.push(treasure('fragment',others[0],target-.5,biome,2.96))
     for(let offset=15;offset>=0;offset-=3) {
-      const kind=offset!==6?'coin':index===0?power:index===2?gift:'coin'
+      // Teach two real encounters before granting flight or invincibility.
+      const relic=intro?index===2&&offset===12:index===0&&offset===6
+      const kind=relic?power:index===2&&offset===6?gift:'coin'
       const item=treasure(kind,safe,target-offset,biome)
       if(kind==='chest') item.prize=Math.floor(rand()*5)
       objects.push(item)
@@ -116,8 +127,13 @@ export function useRelic(run,item) {
   const {kind,biome,prize}=item
   if(Object.hasOwn(artifacts,kind)&&!p.artifacts.includes(kind)) p.artifacts.push(kind)
   if(kind==='fragment') {
-    if(!p.relics.includes(biome)) p.relics.push(biome)
-    run.emit(kind,fragments[biome]+' · 碎片 +'+run.bonus(120,4)+' 分')
+    const fresh=!p.relics.includes(biome)
+    if(fresh) {
+      p.relics.push(biome)
+      p.coinValue+=15
+      p.coins=Math.floor(p.coinValue)
+    }
+    run.emit(kind,fragments[biome]+' +'+run.bonus(120,4)+' 分'+(fresh?' · 金徽 +15':''))
   } else if(kind==='chest') {
     const rewards=['金徽 +36','连击 +15','护盾 +1','圣光加速 3s','双倍积分 12s']
     if(prize===0) {
@@ -152,11 +168,12 @@ export function useRelic(run,item) {
 
 export function ruinsZone(run,last,atFinish) {
   const p=run.p
-  if(!p.biomes.includes(p.area)) p.biomes.push(p.area)
   p.section=Math.floor(p.distance/SECTION)
   const offset=mod(p.distance,SECTION)
-  p.zone=offset>=172?'rest':null
-  if(!atFinish&&mod(last,SECTION)<172&&offset>=172) {
+  // The first row ends before 40 m in every biome, even at a custom start.
+  if(offset>=40&&!p.biomes.includes(p.area)) p.biomes.push(p.area)
+  p.zone=offset>=ruinsRest?'rest':null
+  if(!atFinish&&mod(last,SECTION)<ruinsRest&&offset>=ruinsRest) {
     const clean=p.hits===p.eventHits
     p.events++
     if(clean) p.badges++

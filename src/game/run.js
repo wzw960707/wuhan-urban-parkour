@@ -9,7 +9,7 @@ import { defaultGear, loadout } from './shop.js'
 
 export { lengths, row } from './events.js'
 export const STEP=1/120
-export const dashDuration=4
+export const dashDuration=4, dashCoinLimit=20
 export const BASE_SPEED=15, TOP_SPEED=27.8
 export const speedRatio=speed=>clamp((speed-BASE_SPEED)/(TOP_SPEED-BASE_SPEED),0,1)
 export const paceAt=distance=>TOP_SPEED-(TOP_SPEED-BASE_SPEED)*Math.exp(-distance/770)
@@ -52,8 +52,8 @@ export class Run {
     const ruins=options.map==='ruins'||mode==='daily'
     const route=ruins?ruinsRoute(mode==='daily'?dailyStart(seed):options.ruinsStart):routeFor(options.theme,options.startArea)
     this.p={map:ruins?'ruins':'wuhan',ruins,route,lap:singleLap(mode),eventHits:0,
-      biomes:ruins?[route[0]]:[],artifacts:[],relics:[],giant:0,chase:0,heartbeat:0,gapTime:0,
-      area:route[0],finish:route.length*SECTION,x:0,y:0,lane:0,vy:0,jumps:0,land:0,flip:0,slide:0,grace:0,dash:0,
+      biomes:[],artifacts:[],relics:[],giant:0,chase:0,heartbeat:0,gapTime:0,
+      area:route[0],finish:route.length*SECTION,x:0,y:0,lane:0,vy:0,jumps:0,land:0,flip:0,slide:0,grace:0,dash:0,dashCharge:0,
       turn:0,queuedTurn:null,steer:controls.keyboard.steer,buffer:0,drag:0,slow:0,plum:0,focus:0,scale:1,glow:0,
       breakfast:{bowl:0,doupi:0,plum:0},signal:null,windDirection:0,tutorial:!!options.tutorial,
       street:null,preview:null,beat:-1,onBeat:false,meals:0,lastDish:null,lastBite:-Infinity,
@@ -125,21 +125,33 @@ export class Run {
       this.emit(player.jumps?'drop':'slide')
     } else if(key==='dash') {
       if(player.dash) {
-        player.energy=Math.min(100,player.energy+Math.round(100*player.dash/player.gear.duration))
+        // A quick cancel must cost energy even in a three-lane coin shower.
+        const refund=player.dash===player.gear.duration?100:Math.min(99,Math.round(100*player.dash/player.gear.duration))
+        const recovered=Math.min(player.dashCharge,Math.floor((100-refund)/2))
+        player.energy=Math.min(100,player.energy-player.dashCharge+recovered+refund)
         player.dash=0
         this.emit('cancel',`收势 · 保留 ${player.energy}% 能量`)
       } else if(player.energy>=100) {
-        player.energy=0
+        player.energy=player.dashCharge=0
         player.dash=player.gear.duration
-        this.emit('dash','冲刺 · 吸币翻倍 · 再按取消')
+        this.emit('dash',player.ruins?'冲刺 · 金徽翻倍 · 再按取消':'冲刺 · 通币翻倍 · 再按取消')
       } else this.emit('energy',player.ruins?'拾取金徽蓄能':'收集通币和热干面蓄能')
     } else if(key==='active'&&player.activeReady) {
-      player.activeReady=false
+      if(player.gear.active==='slow'&&(player.slow||player.plum)) {
+        this.emit('energy','已在半速中 · 沙漏已保留')
+        return
+      }
       if(player.gear.active==='slow') {
+        player.activeReady=false
         player.slow=player.gear.slow
         this.emit('slow',`时间减速 · ${player.slow}s`)
       } else {
         const count=this.clearAhead(player.gear.radius)
+        if(!count) {
+          this.emit('energy','范围内无障碍 · 脉冲已保留')
+          return
+        }
+        player.activeReady=false
         this.emit('bomb',`脉冲清障 · ${count} 个`)
       }
     }
@@ -164,7 +176,9 @@ export class Run {
     player.chase=96
     player.heartbeat=0
     player.grace=2.5
-    player.streak=player.buffer=player.turn=player.focus=player.glow=0
+    player.streak=player.comboTime=player.buffer=player.turn=player.focus=player.glow=0
+    player.y=player.vy=player.jumps=player.flip=player.slide=player.gapTime=player.drag=0
+    player.overGap=false
     player.queuedTurn=null
     // The crashed model stays on screen until the revive decision.
     for(const item of this.items) {
@@ -195,14 +209,15 @@ export class Run {
   }
   collect(item) {
     const player=this.p
-    if(item.gone) return
+    if(item.gone||player.dead||player.finished||player.settled) return
     item.gone=true
     if(item.kind==='coin') {
       player.picked++
       if(item.pulled) player.magnetCoins++
       player.coinValue+=levels[player.level].value*(player.dash?2:1)*(player.weekend?2:1)
       player.coins=Math.floor(player.coinValue)
-      this.charge(2)
+      if(player.dash) player.dashCharge+=this.charge(Math.min(2,dashCoinLimit-player.dashCharge))
+      else this.charge(2)
       this.bonus(player.onBeat?30:10,player.duck?3:1)
       this.emit('coin')
     } else {
@@ -224,9 +239,13 @@ export class Run {
     const overlap=item.length+(pit?0:.27)
     // Finishing a flight or growing back inside a vehicle must never hit.
     if(item.cleared) return
-    if(Math.abs(dz)<=overlap&&(player.flight||(player.mini&&item.kind==='low'))) {
-      item.cleared=true
-      return
+    if(Math.abs(dz)<=overlap) {
+      if(player.dash||player.giant||player.grace||player.flight) item.protected=true
+      // A gap still has no floor if the player drops out of a glide.
+      if(!pit&&(player.flight||(player.mini&&kind==='low'))) {
+        item.cleared=true
+        return
+      }
     }
     if(kind==='hammer') dx=Math.abs(hammerX(item,player.time)-player.x)
     const side=dx-(kind==='bus'?1.36:kind==='hammer'?.94:pit?LANE/2:1.26)
@@ -240,6 +259,7 @@ export class Run {
       // No floor until the far lip. Retain a first jump for 90 ms after
       // leaving support. Once airborne, landing in the void is a fall.
       player.overGap=true
+      if(player.flight) return
       if(player.y<=0&&!player.grace&&!player.dash&&!player.giant) {
         player.gapTime+=dt
         if(player.gapTime<=COYOTE&&!player.justLanded) return
@@ -257,10 +277,9 @@ export class Run {
         this.emit('smash',(player.egg?'暖胃破障 +':'破障减速 +')+this.bonus(60))
       } else if(!player.grace) {
         player.hits++
-        player.streak=0
+        player.streak=player.glow=player.comboTime=0
         if(player.shield) {
           player.drag=player.egg?0:0.23
-          player.glow=player.comboTime=0
           player.shield--
           player.chase=96
           player.heartbeat=0
@@ -274,7 +293,7 @@ export class Run {
       }
     } else if(dz < -overlap&&!item.scored) {
       item.scored=true
-      if(item.closest<0.39&&item.closest>0&&!player.grace&&!player.dash) {
+      if(item.closest<0.39&&item.closest>0&&!item.protected&&!player.grace&&!player.dash&&!player.giant&&!player.flight) {
         player.dodges++
         player.focus=0.3
         const amount=this.bonus(80,3)
@@ -285,7 +304,9 @@ export class Run {
   }
   move(dt) {
     const player=this.p
+    const dashing=player.dash
     for(const key of durations) player[key]=decay(player[key],dt)
+    if(dashing&&!player.dash&&player.energy===100) this.emit('ready','能量已满 · 可冲刺')
     if(!player.soup) player.comboTime=decay(player.comboTime,dt)
     if(!player.soup&&!player.comboTime&&player.streak) {
       player.streak=Math.max(0,Math.min(24,player.streak)-6)
@@ -405,6 +426,7 @@ export class Run {
     if(!atFinish&&sectionAt(last,player.route)!==area) this.emit('enter',names[area])
     if(!atFinish&&!player.ruins) updateZone(player,last,this.emit)
     if((player.mode==='timed'&&player.elapsed>=60-1e-9)||atFinish) {
+      if(player.mode==='timed') player.elapsed=60
       player.finished=true
       this.emit('finish')
       return
@@ -417,32 +439,39 @@ export class Run {
 // Predict contact with the near face, not the centre of a moving vehicle.
 // Use the intended lane so the cue clears as soon as the player commits.
 export function approaching(player,items) {
-  if(player.dead||player.finished||player.dash||player.giant||player.grace||player.flight) return null
+  if(player.dead||player.finished||player.settled) return null
+  const protection=Math.max(player.dash,player.giant,player.grace)
   let nearest=null, seconds=player.street==='steam'?1.42:1.16
   for(const item of items) {
     if(item.pickup||item.gone||item.cleared||item.lane!==player.lane) continue
-    const gap=item.z-player.distance-item.length-0.27
-    if(gap<=0) continue
-    const eta=gap/(player.speed*(1+(item.speed||0)))
-    if(eta>=seconds) continue
+    const pit=item.kind==='chasm'
+    const reach=item.length+(pit?0:.27)
+    const speed=player.speed*(1+(item.speed||0))
+    const eta=(item.z-player.distance-reach)/speed, exit=eta+2*reach/speed
+    if(eta>=seconds||exit<=0) continue
+    // Gliding clears ordinary obstacles on entry. A chasm needs support
+    // all the way to its far edge, including a touchdown inside the gap.
+    if(pit&&player.flight) {
+      if(player.flight>exit||protection>Math.max(eta,player.flight)) continue
+    } else if(eta<=0||Math.max(protection,player.flight)>eta) continue
     if(overhead(item)) {
-      if(player.mini>eta||player.slide>eta&&player.y<0.11) continue
-    } else if(player.y+player.vy*eta-13.5*eta*eta>heights[item.kind]) continue
+      if(item.kind==='low'&&player.mini>eta||player.slide>exit&&player.y<0.11) continue
+    } else if(!player.flight&&player.y+player.vy*exit-13.5*exit*exit>heights[item.kind]) continue
     nearest=item
     seconds=eta
   }
   return nearest
 }
 
-export function evadeDirection(item,items) {
+export function evadeDirection(item,items,player) {
   if(overhead(item)) return 'slide'
-  if(heights[item.kind]!==Infinity&&item.kind!=='taxi') return 'jump'
-  // A blocked outer lane may require crossing two lanes. Point inward first.
-  if(item.lane) return item.lane===1?'left':'right'
-  for(const other of items) {
-    if(!other.gone&&!other.pickup&&other.target===item.target&&other.lane) return other.lane===1?'left':'right'
+  if(heights[item.kind]!==Infinity&&item.kind!=='taxi'&&!(item.kind==='chasm'&&player?.flight)) return 'jump'
+  const other=items.find(o=>o!==item&&!o.gone&&!o.cleared&&!o.pickup&&(o.target??o.z)===(item.target??item.z))
+  if(item.lane) {
+    const turn=item.lane===1?'left':'right'
+    return other?.lane===0?turn+'2':turn
   }
-  return 'either'
+  return other?.lane?(other.lane===1?'left':'right'):'either'
 }
 
 export function tutorialCue(player,item,items,learned) {

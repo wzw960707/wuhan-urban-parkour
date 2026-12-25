@@ -88,3 +88,74 @@ test('过早模型各不超过三个绘制批次，3D 浮标跟随车头，模�
     delete globalThis.innerHeight
   }
 })
+
+test('切区渐隐旧声部，隐藏页面压低总线，音效关掉后重开仍重置节拍',()=>{
+  const fx=new AudioFX()
+  const events=[]
+  const bus=()=>({
+    gain:{value:1,setTargetAtTime(value){events.push(value)},cancelScheduledValues(){}},
+    connect(node){this.destination=node}
+  })
+  fx.ctx={state:'running',currentTime:1,createGain:bus}
+  fx.music=bus()
+  fx.effects=bus()
+  fx.duck=bus()
+  fx.master=bus()
+  const voices=[]
+  fx.voice=(...args)=>voices.push(args)
+  fx.rhythm(17,1,0)
+  const old=fx.section
+  assert.equal(old.destination,fx.music)
+  assert.ok(voices.every(v=>v.at(-1)===old))
+  fx.ctx.currentTime=fx.nextBeat
+  fx.rhythm(18,2,1,true)
+  assert.notEqual(fx.section,old)
+  assert.deepEqual(events.slice(-2),[0,1])
+  fx.transport(true)
+  fx.foreground(false)
+  const count=voices.length
+  fx.play('heartbeat')
+  assert.equal(voices.length,count)
+  assert.equal(events.at(-1),0)
+  assert.equal(fx.running,false)
+  fx.foreground(true)
+  assert.equal(events.at(-1),.27)
+  fx.sfx=0
+  fx.play('start')
+  assert.equal(fx.nextBeat,0)
+  assert.equal(fx.beat,0)
+  assert.equal(fx.tempo,104)
+})
+
+test('AudioContext 创建失败仍可继续输入',()=>{
+  globalThis.window={AudioContext:class {constructor(){throw Error('blocked')}}}
+  try {
+    const fx=new AudioFX()
+    fx.unlock()
+    fx.play('jump')
+    fx.foreground(false)
+    assert.ok(!fx.ctx)
+  } finally {delete globalThis.window}
+})
+
+test('复用脚步粒子时清除旧材质，破障与碎片反馈有独立色环',async()=>{
+  const { Effects }=await import('../src/game/effects.js')
+  const { PerspectiveCamera }=await import('three')
+  const camera=new PerspectiveCamera()
+  camera.position.z=5
+  camera.updateMatrixWorld()
+  const p=new Run().p
+  globalThis.innerWidth=390
+  globalThis.innerHeight=844
+  try {
+    const fx=new Effects({getContext:()=>({createRadialGradient:()=>({addColorStop(){}})})})
+    fx.pool.push({surface:'water'})
+    fx.burst('smash',p,camera)
+    assert.equal(fx.particles[0].surface,'spark')
+    assert.ok(fx.flash<.15)
+    fx.burst('fragment',p,camera)
+    assert.notEqual(fx.rings[0].color,fx.rings[1].color)
+    fx.clear()
+    assert.equal(fx.rings.length+fx.particles.length,0)
+  } finally {delete globalThis.innerWidth;delete globalThis.innerHeight}
+})

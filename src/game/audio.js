@@ -10,7 +10,7 @@ const roots=[
   [55,65.41,49,73.42],[130.81,98,87.31,98],[73.42,110,82.41,98],[98,123.47,110,146.83],
   [130.81,164.81,146.83,196],[110,146.83,164.81,146.83],[73.42,98,110,82.41],[130.81,174.61,196,146.83]
 ]
-const accents=new Set(['dodge','tier','hit','smash','crash','dash','reward','finish'])
+const accents=new Set(['dodge','tier','hit','smash','crash','dash','reward','finish','meal','fragment','escape'])
 
 // All feedback is synthesized locally on the first user gesture.
 export class AudioFX {
@@ -31,12 +31,14 @@ export class AudioFX {
     const now=this.ctx.currentTime
     this.music.gain.setTargetAtTime(bgm/100,now,0.015)
     this.effects.gain.setTargetAtTime(sfx/100,now,0.015)
-    this.master.gain.setTargetAtTime(muted?0:0.27,now,0.01)
+    this.master.gain.setTargetAtTime(muted||this.hidden?0:0.27,now,0.01)
   }
   unlock() {
     if(!window.AudioContext||this.muted) return
     if(!this.ctx) {
-      const ctx=this.ctx=new AudioContext()
+      // A denied or exhausted audio device must not swallow the first input.
+      try { this.ctx=new window.AudioContext() } catch { return }
+      const ctx=this.ctx
       this.master=ctx.createGain()
       this.master.gain.value=0.27
       const compressor=ctx.createDynamicsCompressor()
@@ -61,6 +63,11 @@ export class AudioFX {
     }
     if(this.ctx.state==='suspended') this.ctx.resume().catch(()=>{})
   }
+  foreground(visible) {
+    this.hidden=!visible
+    if(!visible) this.transport(false)
+    this.master?.gain.setTargetAtTime(this.muted||!visible?0:.27,this.ctx.currentTime,.016)
+  }
   transport(running) {
     if(this.running===running) return
     this.running=running
@@ -71,10 +78,20 @@ export class AudioFX {
     if(running) this.nextBeat=Math.max(this.nextBeat,now)
   }
   rhythm(speed,stage,area=0,ruins=false) {
-    if(!this.ctx||this.muted||!this.bgm||this.ctx.state!=='running') return
+    if(!this.ctx||this.muted||this.hidden||!this.bgm||this.ctx.state!=='running') return
     // Change instrumentation on the next subdivision without breaking
     // the tempo ramp, even when the runner crosses a boundary mid-bar.
     if(this.area!==area||this.ruins!==ruins) {
+      // Fade only the outgoing instruments, including notes already queued
+      // ahead of the boundary. Leave the action and volume buses untouched.
+      if(this.music&&this.ctx.createGain) {
+        const now=this.ctx.currentTime
+        this.section?.gain.setTargetAtTime(0,now,.055)
+        this.section=this.ctx.createGain()
+        this.section.connect(this.music)
+        this.section.gain.value=.28
+        this.section.gain.setTargetAtTime(1,now,.08)
+      }
       this.ruins=ruins
       this.area=area
       this.beat=0
@@ -86,7 +103,7 @@ export class AudioFX {
       this.tempo+=(bpm-this.tempo)*0.17
       const tick=this.beat++%64, delay=this.nextBeat-now
       const bar=Math.floor(tick/16), step=tick%16
-      const play=(from,to,duration,gain,type,offset=0)=>this.voice(from,to,duration,gain,type,delay+offset,this.music)
+      const play=(from,to,duration,gain,type,offset=0)=>this.voice(from,to,duration,gain,type,delay+offset,this.section??this.music)
       if(ruins) {
         scoreRuins(play,area,bar,step,stage)
         this.nextBeat+=15/this.tempo
@@ -210,16 +227,18 @@ export class AudioFX {
     node.start(t);node.stop(t+duration+0.02)
   }
   play(name) {
-    if(!this.ctx||this.muted||!this.sfx) return
+    if(name==='start') {
+      this.beat=this.nextBeat=0
+      this.tempo=104
+      this.area=undefined
+      this.lastCoin=-1
+    }
+    if(!this.ctx||this.muted||this.hidden||!this.sfx) return
     const now=this.ctx.currentTime
     if(name==='coin') {
       if(now-this.lastCoin<0.085) return
       this.coinStep=now-this.lastCoin>0.45?0:(this.coinStep+1)%bells.length
       this.lastCoin=now
-    }
-    if(name==='start') {
-      this.beat=this.nextBeat=0
-      this.tempo=104
     }
     if(this.running&&accents.has(name)) {
       const gain=this.duck.gain
@@ -230,8 +249,8 @@ export class AudioFX {
     const v=(...args)=>this.voice(...args)
     switch(name) {
       case 'heartbeat':
-        v(102,41,.27,.91);v(94,39,.23,.67,'sine',.144)
-        v(277,114,.4,.29,'noise')
+        v(102,41,.27,.62);v(94,39,.23,.43,'sine',.144)
+        v(277,114,.4,.16,'noise')
         break
       case 'rumble': v(193,52,.92,.66,'noise');v(84,35,.56,.36);break
       case 'arm': v(380,660,.13,.21,'triangle');v(510,790,.12,.21,'triangle',.3);break

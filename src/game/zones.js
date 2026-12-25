@@ -75,7 +75,7 @@ export function finishLine() {
   for(let i=0;i<24;i++) for(let j=0;j<3;j++) {
     k.box((i-11.5)*0.4,0.018,j*0.4,0.4,0.013,0.4,(i+j)%2?0xffffff:0x172038,light)
   }
-  k.panel(0,7.43,0.34,6.3,1.48,label('巡礼终点','#402233','#ffe48b'))
+  k.panel(0,7.43,0.34,6.3,1.48,label('终点 · FINISH','#402233','#ffe48b'))
   return k.bake()
 }
 

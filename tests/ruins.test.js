@@ -272,16 +272,19 @@ test('断桥实际裁切跨块车道，奇境与武汉模型复用且不占新�
   globalThis.document={createElement:()=>({getContext:()=>ctx})}
   try {
     const {Scene}=await import('three')
-    const {Causeway}=await import('../src/game/ruinsPaving.js')
+    const {Causeway,makePaving}=await import('../src/game/ruinsPaving.js')
     const {Props}=await import('../src/game/models.js')
     const {signStats}=await import('../src/game/textures.js')
     const {panorama,spectacle}=await import('../src/game/ruinsBiomes.js')
     const scene=new Scene(), props=new Props(scene), before=signStats()
     const gap=ruinObstacle('chasm',0,39,0)
-    const tile=new Causeway(null)
+    const tile=new Causeway(makePaving(0,{value:0}))
+    assert.equal(tile.material.vertexColors,false)
+    assert.ok(tile.receiveShadow)
     for(const start of [0,40]) {
       tile.setTile(start,[gap])
       const geo=tile.geometry, pos=geo.attributes.position
+      for(let v=0;v<geo.drawRange.count;v++) assert.equal(geo.attributes.normal.getY(v),1)
       for(let i=0;i<geo.drawRange.count;i+=3) {
         const x=(pos.getX(i)+pos.getX(i+1)+pos.getX(i+2))/3
         if(Math.abs(x)>LANE/2) continue

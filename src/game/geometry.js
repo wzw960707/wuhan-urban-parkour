@@ -147,7 +147,10 @@ export class Kit {
         geo.setAttribute(attr, new T.Float32BufferAttribute(batch[key], size))
       }
       geo.setIndex(batch.indices)
-      group.add(new T.Mesh(geo, material))
+      const mesh=new T.Mesh(geo,material)
+      // Pooled tiles and biomes are instantiated after World construction.
+      mesh.receiveShadow=!!material.isMeshStandardMaterial
+      group.add(mesh)
     }
     this.batches.clear()
     return group

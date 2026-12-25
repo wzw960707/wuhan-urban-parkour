@@ -223,6 +223,11 @@ function keycap(direction) {
       for(const s of [-1,1]) {
         c.beginPath();c.moveTo(15*s,-25);c.lineTo(43*s,0);c.lineTo(15*s,25);c.stroke()
       }
+    } else if(direction.endsWith('2')) {
+      const s=direction==='left2'?-1:1
+      for(const x of [-33,2]) {
+        c.beginPath();c.moveTo(x*s,-27);c.lineTo((x+26)*s,0);c.lineTo(x*s,27);c.stroke()
+      }
     } else {
       c.rotate(({jump:0,slide:PI,left:-PI/2,right:PI/2})[direction])
       c.beginPath();c.moveTo(0,36);c.lineTo(0,-35)

@@ -65,15 +65,15 @@ function trail(objects,lane,position,power) {
   }
 }
 
-export function row(index,position,previous,rand,level='normal',event=null) {
+export function row(index,position,previous,rand,level='normal',event=null,risk=false) {
   const stage=position<80?0:Math.min(3,1+Number(position>=420)+Number(position>=1200)+Object.keys(levels).indexOf(level))
   const change=lanes.filter(lane=>Math.abs(lane-previous)===1)
   const narrow=event==='narrow', carnival=event==='carnival'
-  const safe=narrow||index===0||rand()<0.62+0.1*stage?pick(change,rand):previous
+  const safe=risk||narrow||index===0||rand()<0.62+0.1*stage?pick(change,rand):previous
   const rest=lanes.filter(lane=>lane!==safe)
   if(rand()<0.5) rest.reverse()
   const objects=[]
-  const count=narrow||carnival||rand()<[0,0.5,0.74,0.9][stage]?2:1
+  const count=risk||narrow||carnival||rand()<[0,0.5,0.74,0.9][stage]?2:1
   for(const lane of rest.slice(0,count)) {
     let kind=narrow?'bus':weightedKind(stage,rand)
     if(!narrow&&kind===objects[0]?.kind) kind=kind==='low'?'bikes':'low'
@@ -107,13 +107,13 @@ export function generateSection(start,previous,seed,level,risk) {
     index=4
     position=112+rand()*4
   }
-  while(position<eventEnd) {
+  while(position<=eventEnd-2) {
     // Reserve two full rows inside a challenge, including time to clear
     // the rear face of the last bus before the reward line.
     if(event&&position>86&&position<114) position=114
     const special=position>=eventStart?event:null
     if(special==='rain') break
-    const result=row(index++,start+position,previous,rand,level,special)
+    const result=row(index++,start+position,previous,rand,level,special,risk)
     if(!placed&&position>=65) {
       const slot=result.objects.find(item=>item.pickup&&item.z===start+position-6)
       if(slot.kind==='coin') {
@@ -124,12 +124,19 @@ export function generateSection(start,previous,seed,level,risk) {
     }
     previous=result.safe
     objects.push(...result.objects)
-    const spacing=(start<SECTION*2?46:43)+rand()*5
+    // Bring the last ordinary row closer to the tunnel. Otherwise a
+    // three-row section can leave over 110 m with no decisions.
+    const spacing=(start<SECTION*2?41:39)+rand()*3
     // At 27.8 × 1.09 + 4 m/s, even two facing buses leave over
     // 0.59 s between contact volumes (3.82 / 1.18 m on each side).
     const gap=special==='carnival'?27:special==='narrow'?29:spacing/density
     if(event&&!special&&position+gap>86) position=114
-    else position+=Math.max(27,gap)
+    else {
+      const advance=Math.max(27,gap)
+      // Fit a final row only when there is still a full reaction window.
+      const lastRow=eventEnd-2
+      position=!event&&position+advance>lastRow&&position+27<=lastRow?lastRow:position+advance
+    }
   }
   if(event==='rain') {
     for(let offset=eventStart;offset<eventEnd;offset+=2) {

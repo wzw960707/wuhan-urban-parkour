@@ -6,13 +6,13 @@ export const catalog={
   shoes:{group:'board',name:'轻装跑鞋',price:0,max:1,info:()=>'原速奔跑 · 标准起跳'},
   wave:{group:'board',name:'踏浪板',price:120,max:3,info:rank=>`速度 +${rank*3}% · 滑铲 +${(rank*0.1).toFixed(1)}s`},
   crane:{group:'board',name:'飞鹤板',price:160,max:3,info:rank=>`起跳速度 +${rank*3}% · 滑铲 +${(rank*0.05).toFixed(2)}s`},
-  magnet:{group:'power',name:'磁铁',price:0,max:4,info:rank=>`跨道吸币 ${8+rank}s`},
-  shield:{group:'power',name:'护盾',price:0,max:2,info:rank=>`开局与三鲜豆皮补给 ${rank} 层盾`},
+  magnet:{group:'power',name:'磁铁',price:0,max:4,info:(rank,ruins)=>`跨道吸附${ruins?'金徽':'通币'} ${8+rank}s`},
+  shield:{group:'power',name:'护盾',price:0,max:2,info:(rank,ruins)=>ruins?`开局护盾 ${rank} 层`:`开局与三鲜豆皮补给 ${rank} 层盾`},
   double:{group:'power',name:'积分牌',price:0,max:3,info:rank=>`双倍积分 ${8+rank*2}s`},
   slow:{group:'active',name:'时光沙漏',price:0,max:3,info:rank=>`减速 50% · ${rank+2}s / 局`},
   bomb:{group:'active',name:'清障脉冲',price:100,max:3,info:rank=>`清除前方 ${30+rank*10}m 障碍 · 每局一次`},
   classic:{group:'skin',name:'原色',price:0,max:1,info:()=>'随角色切换配色'},
-  neon:{group:'skin',name:'江汉霓虹',price:5,max:1,info:()=>'限定紫金外套 · 无伤完成事件收集徽章'}
+  neon:{group:'skin',name:'江汉霓虹',price:5,max:1,info:(_,ruins)=>'限定紫金外套 · '+(ruins?'无伤过区':'无伤完成事件')+'收集徽章'}
 }
 
 export function defaultGear() {
@@ -26,7 +26,10 @@ export function defaultGear() {
 
 export function priceFor(profile,id) {
   const rank=profile.ranks[id]
-  return rank===0?catalog[id].price:rank*(id==='shield'?260:90)
+  if(rank>=catalog[id].max) return 0
+  if(!rank) return catalog[id].price
+  // Keep the first upgrade accessible. Later ranks are longer-term goals.
+  return id==='shield'?260:[0,90,360,720][rank]
 }
 
 export function shopAction(profile,action,id) {

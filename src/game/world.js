@@ -19,6 +19,7 @@ import { eventLights, finishLine, setAccent } from './zones.js'
 import { RuinsScenery } from './ruinsScenery.js'
 import { Scenery } from './scenes.js'
 import { speedRatio } from './run.js'
+import { displaySettings, sceneExposure, sceneBloom } from './display.js'
 const placements=[-11.7,0,14.9,11.9]
 const depths=[110,98,116,109]
 const damp=T.MathUtils.damp
@@ -35,33 +36,7 @@ export class World {
     this.camera=new T.PerspectiveCamera(55,1,0.07,230)
     this.camera.rotation.order='YXZ'
     this.scene=new T.Scene()
-    // RoomEnvironment is an offline, bundled reflection probe.  It gives
-    // metal, glass, ice and wet asphalt a stable HDR response without adding
-    // a network asset or rebuilding a cubemap every frame.
-    try {
-      const pmrem=new T.PMREMGenerator(this.renderer)
-      const environment=new RoomEnvironment(this.renderer)
-      this.scene.environment=pmrem.fromScene(environment,0.04).texture
-      environment.dispose()
-      pmrem.dispose()
-      this.scene.environmentIntensity=.72
-    } catch {
-      // Some WebGL fallbacks expose no float render target.  Direct rendering
-      // remains fully functional and the quality switch can disable composer.
-      this.scene.environment=null
-    }
-    this.composer=null
-    this.bloom=null
-    try {
-      this.composer=new EffectComposer(this.renderer)
-      this.composer.addPass(new RenderPass(this.scene,this.camera))
-      this.bloom=new UnrealBloomPass(new T.Vector2(1,1),.42,.42,1.04)
-      this.composer.addPass(this.bloom)
-      this.composer.addPass(new OutputPass())
-    } catch {
-      this.composer=null
-      this.bloom=null
-    }
+    this.createLighting()
     this.sky=new Sky(this.scene)
     this.runner=new Runner(this.scene)
     this.city=new T.Group()
@@ -98,19 +73,55 @@ export class World {
     this.finish=finishLine()
     this.city.add(...Object.values(this.lights))
     this.scene.add(this.finish)
-    this.scale=1
     this.time=0
     this.hitStop=0
     this.quality='high'
     this.renderStats={frames:0,calls:0,triangles:0,points:0,lines:0,fps:0}
     this.renderSampleStart=typeof performance==='undefined'?0:performance.now()
-    this.scene.traverse(object=>{
-      if(object.isMesh) object.receiveShadow=true
-    })
     this.reset()
     this.resize()
   }
+  releaseLighting() {
+    // Dispose against the lost context. Its handles are invalid once a
+    // replacement context has been bound by the renderer.
+    this.probe?.dispose()
+    this.scene.environment=null
+    this.probe=null
+    if(this.composer) {
+      for(const pass of this.composer.passes) pass.dispose()
+      this.composer.dispose()
+    }
+    this.composer=this.bloom=null
+  }
+  createLighting() {
+    // Rebuild the GPU-only reflection probe and post-processing targets.
+    const renderer=this.renderer
+    if(!renderer.extensions.has('EXT_color_buffer_float')&&!renderer.extensions.has('EXT_color_buffer_half_float')) return
+    let pmrem,room
+    try {
+      pmrem=new T.PMREMGenerator(renderer)
+      room=new RoomEnvironment(renderer)
+      this.probe=pmrem.fromScene(room,.04)
+      this.scene.environment=this.probe.texture
+    } catch {
+      this.scene.environment=null
+    } finally {
+      room?.dispose()
+      pmrem?.dispose()
+    }
+    try {
+      this.composer=new EffectComposer(renderer)
+      this.composer.addPass(new RenderPass(this.scene,this.camera))
+      this.bloom=new UnrealBloomPass(new T.Vector2(1,1),.42,.42,1.04)
+      this.composer.addPass(this.bloom)
+      this.composer.addPass(new OutputPass())
+    } catch {
+      this.composer=this.bloom=null
+    }
+  }
   reset() {
+    this.hitStop=0
+    this.sky.mist=0
     this.fovBoost=this.shake=this.roll=this.lift=this.look=0
     this.runner.reset()
     this.lastSection=-1
@@ -118,25 +129,26 @@ export class World {
   resize() {
     const aspect=innerWidth/innerHeight
     this.camera.aspect=aspect
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.65,Math.sqrt(2800000/(innerHeight*innerWidth)))*this.scale)
-    this.renderer.setSize(innerWidth,innerHeight,false)
-    this.composer?.setSize(innerWidth,innerHeight)
     this.camera.updateProjectionMatrix()
-    this.sky.back.scale.x=Math.max(1,aspect*0.77)
+    this.sky.back.scale.x=Math.max(1,aspect*.77)
+    this.setQuality(this.quality)
   }
   setQuality(level='high') {
-    const quality=['smooth','high','cinema'].includes(level)?level:'high'
+    const {quality,ratio,bloom,radius,environment}=displaySettings(level,innerWidth,innerHeight,devicePixelRatio)
     this.quality=quality
-    const pixel=quality==='smooth'?1.08:quality==='cinema'?1.85:1.5
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio,pixel,Math.sqrt(2800000/(innerHeight*innerWidth)))*this.scale)
+    this.renderer.setPixelRatio(ratio)
+    this.renderer.setSize(innerWidth,innerHeight,false)
     this.renderer.shadowMap.enabled=quality!=='smooth'
-    if(this.bloom) {
-      this.bloom.enabled=quality!=='smooth'
-      this.bloom.strength=quality==='cinema'?.58:.42
-      this.bloom.radius=quality==='cinema'?.54:.42
-      this.bloom.threshold=quality==='cinema'?.98:1.04
+    if(this.composer) {
+      // Composer resolution is independent of the renderer pixel ratio.
+      this.composer.setPixelRatio(ratio)
+      this.composer.setSize(innerWidth,innerHeight)
+      this.bloom.enabled=bloom>0
+      this.bloomStrength=bloom
+      this.bloom.radius=radius
     }
-    this.scene.environmentIntensity=quality==='cinema'?.9:quality==='high'?.72:.48
+    this.environment=environment
+    this.scene.environmentIntensity=environment
   }
   weather(id) {
     this.sky.set(id)
@@ -197,23 +209,32 @@ export class World {
     this.finish.position.z=distance-player.finish
     this.city.visible=!player.ruins
     this.sky.back.visible=!player.ruins
+    const area=menu&&!player.ruins?1:player.area
+    const finalStretch=player.lap&&distance>=player.finish-SECTION
+    const next=menu||finalStretch?area:sectionAt(distance+SECTION,player.route)
+    const blend=menu||player.finished||finalStretch?0:T.MathUtils.smoothstep(mod(distance,SECTION),player.ruins?153:restStart,SECTION)
+    const exposure=sceneExposure(player.map,area,next,blend)
+    this.renderer.toneMappingExposure=exposure
+    if(this.bloom?.enabled) Object.assign(this.bloom,sceneBloom(exposure,this.bloomStrength))
     if(player.ruins) {
       this.ruins??=new RuinsScenery(this.scene)
       this.ruins.root.visible=true
       this.sky.birds.visible=false
-      this.ruins.update(player,distance,this.time,menu,items,this.sky)
+      this.ruins.update(player,distance,this.time,menu,items,this.sky,blend)
     } else {
       if(this.ruins?.root.visible) {
         this.ruins.root.visible=false
         this.sky.set(this.sky.mode)
       }
       this.show.update(player,this.time,menu)
-      const offset=mod(player.distance,SECTION)
-      const blend=menu||player.finished?0:T.MathUtils.smoothstep(offset,restStart,SECTION)
-      this.sky.update(this.time,menu?null:player.zone,!menu&&player.street==='steam',dt,
-        menu?1:player.area,sectionAt(player.distance+SECTION,player.route),blend)
+      this.sky.update(this.time,menu?null:player.zone,!menu&&player.street==='steam',dt,area,next,blend)
       this.updateStreet(distance,menu,player)
     }
+    // Let the probe follow the blended sky, keeping highlight contrast
+    // on ice and wet pavement without a second scene render.
+    const fog=this.scene.fog.color
+    const ambient=.2126*fog.r+.7152*fog.g+.0722*fog.b
+    this.scene.environmentIntensity=this.environment*(1.08-.22*ambient)
     this.runner.update(player,renderDt)
     const cam=this.camera, t=this.time, aspect=cam.aspect
     const portrait=aspect<0.93

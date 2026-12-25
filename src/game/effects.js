@@ -6,7 +6,7 @@ import { evadeDirection, speedRatio } from './run.js'
 
 const colors={...cityColors,feather:'#96ffff',titan:'#b89cff',rune:'#4bffe9',fragment:'#fffab8',chest:'#ffba35',hourglass:'#fa8aff',escape:'#8dffee'}
 const height={...Object.fromEntries(Object.entries(hazards).map(([id,h])=>[id,h.cue])),bus:3.56,taxi:2.29,bikes:1.26,barrier:1.58,low:3.34}
-const rotation={left:-Math.PI/2,right:Math.PI/2,jump:0,slide:Math.PI}
+const rotation={left:-Math.PI/2,right:Math.PI/2,left2:-Math.PI/2,right2:Math.PI/2,jump:0,slide:Math.PI}
 const lights={rain:'#ffdc63',carnival:'#ff8663',narrow:'#d095ff',rest:'#69ffec'}
 
 export function trailColor(p) {
@@ -67,17 +67,18 @@ export class Effects {
   burst(kind,player,camera) {
     const crash=['hit','crash','smash'].includes(kind)
     const coin=kind==='coin'
-    if(['doubleJump','slide','drop','bomb','revive','boost','surf','meal','mini'].includes(kind)) {
+    if(['doubleJump','slide','drop','bomb','revive','boost','surf','meal','mini','fragment','dodge','smash'].includes(kind)) {
       const foot=this.point.set(player.x,player.y+0.12,0).project(camera)
-      this.rings.push({left:(foot.x+1)*innerWidth/2,top:(1-foot.y)*innerHeight/2,life:1,bomb:kind==='bomb'})
+      this.rings.push({left:(foot.x+1)*innerWidth/2,top:(1-foot.y)*innerHeight/2,life:1,bomb:kind==='bomb',color:colors[kind]??(kind==='smash'?'#ffb55d':'#a7ffff')})
     }
     const tint=colors[kind]
     if(!crash&&!coin&&!tint&&!['bowl','doupi','plum','dash','magnet','double','land','tier','doubleJump','dodge'].includes(kind)) return
-    if(crash) this.flash=kind==='hit'?0.18:0.32
+    if(crash) this.flash=kind==='hit'?.18:kind==='smash'?.09:.28
     const v=this.point.set(player.x,player.y+(kind==='land'?0:1.07),0).project(camera)
     for(let i=0;i<(crash?41:coin?5:16);i++) {
       const a=Math.random()*Math.PI*2, f=(crash?550:215)*Math.random()
       const o=this.pool.pop()??{}
+      o.surface='spark'
       o.x=(v.x+1)*innerWidth/2
       o.y=(1-v.y)*innerHeight/2
       o.vx=Math.cos(a)*f
@@ -94,9 +95,11 @@ export class Effects {
     const c=this.ctx, w=innerWidth, h=innerHeight
     const gap=item.z-p.distance-item.length
     const v=this.point.set(item.lane*LANE,height[item.kind],-gap).project(camera)
-    const direction=evadeDirection(item,items)
+    const direction=evadeDirection(item,items,p)
     const radius=Math.max(14,Math.min(23,h*0.031))
-    const x=(v.x+1)*w/2, y=Math.max(h*0.235,(1-v.y)*h/2-radius-5)
+    const x=Math.max(radius+3,Math.min(w-radius-3,(v.x+1)*w/2))
+    const top=w/h<.93?Math.max(196,h*.235):h*.235
+    const y=Math.max(top+radius,(1-v.y)*h/2-radius-5)
     c.save()
     c.translate(x,y)
     c.scale(radius,radius)
@@ -113,6 +116,10 @@ export class Effects {
     if(direction==='either') {
       for(let sign=-1;sign<=1;sign+=2) {
         c.moveTo(sign*0.19,-0.37);c.lineTo(sign*0.58,0);c.lineTo(sign*0.19,0.37)
+      }
+    } else if(direction.endsWith('2')) {
+      for(const y of [-.55,.04]) {
+        c.moveTo(-.4,y+.35);c.lineTo(0,y);c.lineTo(.4,y+.35)
       }
     } else {
       c.moveTo(0,0.54);c.lineTo(0,-0.54)
@@ -255,7 +262,7 @@ export class Effects {
     for(const ring of this.rings) {
       const radius=h*(1-ring.life+0.1)*(ring.bomb?0.8:0.18)
       c.globalAlpha=ring.life;c.beginPath();c.ellipse(ring.left,ring.top,radius,radius*0.24,0,0,Math.PI*2)
-      c.strokeStyle='#a7ffff';c.lineWidth=ring.life*5;c.stroke();ring.life-=dt*2.8
+      c.strokeStyle=ring.color;c.lineWidth=ring.life*5;c.stroke();ring.life-=dt*2.8
       if(ring.life>0) this.rings[remaining++]=ring
     }
     this.rings.length=remaining

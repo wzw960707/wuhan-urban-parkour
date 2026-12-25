@@ -91,6 +91,7 @@ function surface(c,w,h,id) {
 
 export function makePaving(id,time) {
   const mat=mapped(canvas(768,768,(...args)=>surface(...args,id)),{repeat:true,lit:true})
+  mat.vertexColors=false
   mat.onBeforeCompile=shader=>{
     shader.uniforms.clock=time
     shader.uniforms.stone={value:id}
@@ -121,7 +122,13 @@ export class Causeway extends T.Mesh {
     // Three lanes + up to two extra spans for two rows crossing a tile.
     geo.setAttribute('position',new T.BufferAttribute(new Float32Array(6*6*3),3))
     geo.setAttribute('uv',new T.BufferAttribute(new Float32Array(6*6*2),2))
+    // Dynamic strips are horizontal, including both sides of a cut.
+    // Provide the normal explicitly for the PBR and normal map shaders.
+    const normals=new T.BufferAttribute(new Float32Array(geo.attributes.position.count*3),3)
+    for(let i=0;i<normals.count;i++) normals.setY(i,1)
+    geo.setAttribute('normal',normals)
     super(geo,material)
+    this.receiveShadow=true
     this.frustumCulled=false
   }
   setTile(start,gaps) {
