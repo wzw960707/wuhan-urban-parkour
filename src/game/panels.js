@@ -102,6 +102,8 @@ export function rankPanel(profile,board,map=profile.map) {
 }
 
 export function volumePanel(profile) {
+  const quality=[['smooth','流畅','较低分辨率 · 关闭辉光与实时阴影'],['high','高清','平衡画质与帧率 · 柔和辉光'],['cinema','电影','高分辨率 · HDR 辉光与软阴影']]
   return ['bgm','sfx'].map(key=>`<label class="line">${key==='bgm'?'动态音乐':'动作音效'}<input data-volume="${key}" type="range" min="0" max="100" value="${profile[key]}"><output>${profile[key]}%</output></label>`).join('')+
+    `<div class="line quality-row"><div><b>画质</b><small>根据设备选择渲染预算，设置会写入本地存档</small></div><div class="quality-options">${quality.map(([id,name])=>chip('quality',id,name,profile.quality===id)).join('')}<small>${(quality.find(([id])=>id===profile.quality)??quality[1])[2]}</small></div></div>`+
     '<p class="hint">调至 0 独立关闭。右上角扬声器控制全部声音。</p>'
 }

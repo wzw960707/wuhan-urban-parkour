@@ -32,11 +32,15 @@ const run=new Run((kind,message)=>{
   audio.play(kind)
   ui.message(kind,message)
   effects.burst(kind,run.p,world.camera)
-  if(kind==='hit'||kind==='crash') world.shake=kind==='hit'?0.63:1
+  if(kind==='hit'||kind==='crash') {
+    world.shake=kind==='hit'?0.63:1
+    world.hitStop=Math.max(world.hitStop,kind==='hit'?.034:.045)
+  }
   if(kind==='smash') world.shake=0.36
 },preview())
 audio.mix(profile)
 world.weather(profile.mode)
+world.setQuality(profile.quality)
 ui.set('title')
 let previous=0, accumulated=0, crashTime=0, dirty=true
 const wheel=new WheelGesture()
@@ -70,6 +74,12 @@ function action(name,value) {
     audio.unlock()
     if(name==='sound') audio.play('coin')
     ui.tools(); meta.save()
+  } else if(name==='quality') {
+    profile.quality=value
+    world.setQuality(value)
+    meta.save()
+    ui.set('settings',run.p)
+    dirty=true
   } else if(name==='weather') {
     world.weather(value)
     profile.mode=value

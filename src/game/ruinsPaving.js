@@ -90,7 +90,7 @@ function surface(c,w,h,id) {
 }
 
 export function makePaving(id,time) {
-  const mat=mapped(canvas(768,768,(...args)=>surface(...args,id)),{repeat:true})
+  const mat=mapped(canvas(768,768,(...args)=>surface(...args,id)),{repeat:true,lit:true})
   mat.onBeforeCompile=shader=>{
     shader.uniforms.clock=time
     shader.uniforms.stone={value:id}

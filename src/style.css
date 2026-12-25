@@ -178,6 +178,11 @@ button.selected:disabled {opacity:1}
 .line input[type=number] {padding:.65em;border-radius:8px;border:var(--line);background:#09162b;color:white;font:inherit;user-select:text}
 .line output {min-width:3em;text-align:right}
 .line progress {display:block;accent-color:#ffac38;height:8px;width:12em;max-width:50cqw}
+.line.quality-row {flex-direction:column;align-items:stretch;gap:.55em}
+.line.quality-row>.quality-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45em;width:100%;min-width:0;justify-content:stretch}
+.quality-options .chip {padding:.56em .4em;font-size:.9em;text-align:center;border:1px solid #7ccfff38;background:#112440}
+.quality-options .chip.selected {color:#fff4b2;border-color:#ffbd5b;background:#70451e}
+.quality-options small {grid-column:1/-1;color:#b8d8ed;font-size:.82em;line-height:1.4;margin-top:.1em}
 .gifts {justify-content:center;margin-bottom:.8em}
 .gifts span {flex:1;border:var(--line);border-radius:10px;background:#172440;padding:.66em 0;font-weight:800}
 .gifts .lit {color:#ffd881;background:#7c461d;border-color:#ffbf50}

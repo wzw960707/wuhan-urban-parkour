@@ -227,6 +227,15 @@ export class Runner {
     scarf.box(0,0.004,0.405,0.11,0.035,0.042,white,light)
     this.scarf=pivot(this.torso,-0.209,0.678,0.22,scarf)
     this.legs=[-1,1].map(s=>leg(this.pelvis,s))
+    // Two restrained local sources separate fabric, skin and metal even in
+    // enclosed sections.  They are attached once and follow the runner, so
+    // no per-frame material rebuild or light allocation is required.
+    this.rimLight=new T.PointLight(0x75dfff,.72,3.6,2)
+    this.rimLight.position.set(-.82,1.22,.68)
+    this.group.add(this.rimLight)
+    this.warmLight=new T.PointLight(0xff9a55,.36,2.6,2)
+    this.warmLight.position.set(.7,.7,-.52)
+    this.group.add(this.warmLight)
     this.shadow=new Kit().panel(0,0.04,0,1.6,2.05,shade,0x0a0813,0,-PI/2)
       .panel(0.25,0.037,0.96,1.06,3.51,shade,0x15101e,0,-PI/2,-0.21).bake()
     this.guard=new T.Mesh(new T.SphereGeometry(1,20,14),new T.ShaderMaterial({
@@ -247,6 +256,12 @@ export class Runner {
     }
     this.wings=wings.bake()
     this.group.add(this.wings)
+    this.group.traverse(object=>{
+      if(object.isMesh) {
+        object.castShadow=true
+        object.receiveShadow=true
+      }
+    })
     scene.add(this.shadow,this.guard)
     this.reset()
   }
@@ -264,6 +279,10 @@ export class Runner {
     this.helmet.visible=this.plate.visible=p.gear.hero==='guard'
     this.cap.visible=this.satchel.visible=this.scarf.visible=p.gear.hero==='courier'
     this.scarf.rotation.set(-0.14+wave*0.22,-0.41+stride*0.21,0)
+    this.satchel.rotation.set(wave*.045,-wave*.08,0)
+    this.plate.rotation.set(-wave*.025,wave*.045,0)
+    this.rimLight.intensity=.62+.16*Math.sin(this.phase*.7)
+    this.warmLight.intensity=.29+.09*Math.cos(this.phase*.63)
     const j=this.jump=damp(this.jump,p.y>0?1:0,18,dt)
     const s=this.slide=damp(this.slide,p.slide>0?1:0,p.slide?31:18,dt)
     const d=this.sprint=damp(this.sprint,p.dash||p.boost?1:0,12,dt)

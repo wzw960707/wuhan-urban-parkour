@@ -1,4 +1,9 @@
 import * as T from 'three'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { Kit, PI, glow, light } from './geometry.js'
 import { uniforms } from './textures.js'
 import { Sky } from './sky.js'
@@ -21,9 +26,42 @@ const damp=T.MathUtils.damp
 export class World {
   constructor(canvas) {
     this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
+    this.renderer.outputColorSpace=T.SRGBColorSpace
+    this.renderer.toneMapping=T.ACESFilmicToneMapping
+    this.renderer.toneMappingExposure=1.08
+    this.renderer.shadowMap.enabled=true
+    this.renderer.shadowMap.type=T.PCFSoftShadowMap
+    this.renderer.info.autoReset=false
     this.camera=new T.PerspectiveCamera(55,1,0.07,230)
     this.camera.rotation.order='YXZ'
     this.scene=new T.Scene()
+    // RoomEnvironment is an offline, bundled reflection probe.  It gives
+    // metal, glass, ice and wet asphalt a stable HDR response without adding
+    // a network asset or rebuilding a cubemap every frame.
+    try {
+      const pmrem=new T.PMREMGenerator(this.renderer)
+      const environment=new RoomEnvironment(this.renderer)
+      this.scene.environment=pmrem.fromScene(environment,0.04).texture
+      environment.dispose()
+      pmrem.dispose()
+      this.scene.environmentIntensity=.72
+    } catch {
+      // Some WebGL fallbacks expose no float render target.  Direct rendering
+      // remains fully functional and the quality switch can disable composer.
+      this.scene.environment=null
+    }
+    this.composer=null
+    this.bloom=null
+    try {
+      this.composer=new EffectComposer(this.renderer)
+      this.composer.addPass(new RenderPass(this.scene,this.camera))
+      this.bloom=new UnrealBloomPass(new T.Vector2(1,1),.42,.42,1.04)
+      this.composer.addPass(this.bloom)
+      this.composer.addPass(new OutputPass())
+    } catch {
+      this.composer=null
+      this.bloom=null
+    }
     this.sky=new Sky(this.scene)
     this.runner=new Runner(this.scene)
     this.city=new T.Group()
@@ -32,13 +70,23 @@ export class World {
     this.landmarks=[customsHouse(),bridgehead(),yellowCrane(),galaxy()]
     this.landmarks[2].scale.setScalar(0.84)
     this.gate=gate();this.train=train()
+    this.trainBeams=new T.Group()
+    for(const x of [-.72,.72]) {
+      const beam=new T.Mesh(new T.ConeGeometry(.85,5.2,24,1,true),new T.MeshBasicMaterial({
+        color:0xffe7a3,transparent:true,opacity:.16,depthWrite:false,blending:T.AdditiveBlending,
+        side:T.DoubleSide,fog:true
+      }))
+      beam.rotation.x=-Math.PI/2
+      beam.position.set(x,0,-2.6)
+      this.trainBeams.add(beam)
+    }
     const {boat,surface}=river()
     this.boat=boat
     const beacon=new Kit()
     beacon.panel(0,0,0,1,1,glow,0x88faff)
     this.beacon=beacon.bake()
     this.city.add(this.beacon)
-    this.city.add(...this.landmarks,this.gate,this.train,boat,surface)
+    this.city.add(...this.landmarks,this.gate,this.train,this.trainBeams,boat,surface)
     this.surface=surface
     this.scenery=new Scenery(this.city)
     const hand=new Kit()
@@ -52,6 +100,13 @@ export class World {
     this.scene.add(this.finish)
     this.scale=1
     this.time=0
+    this.hitStop=0
+    this.quality='high'
+    this.renderStats={frames:0,calls:0,triangles:0,points:0,lines:0,fps:0}
+    this.renderSampleStart=typeof performance==='undefined'?0:performance.now()
+    this.scene.traverse(object=>{
+      if(object.isMesh) object.receiveShadow=true
+    })
     this.reset()
     this.resize()
   }
@@ -65,8 +120,23 @@ export class World {
     this.camera.aspect=aspect
     this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.65,Math.sqrt(2800000/(innerHeight*innerWidth)))*this.scale)
     this.renderer.setSize(innerWidth,innerHeight,false)
+    this.composer?.setSize(innerWidth,innerHeight)
     this.camera.updateProjectionMatrix()
     this.sky.back.scale.x=Math.max(1,aspect*0.77)
+  }
+  setQuality(level='high') {
+    const quality=['smooth','high','cinema'].includes(level)?level:'high'
+    this.quality=quality
+    const pixel=quality==='smooth'?1.08:quality==='cinema'?1.85:1.5
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio,pixel,Math.sqrt(2800000/(innerHeight*innerWidth)))*this.scale)
+    this.renderer.shadowMap.enabled=quality!=='smooth'
+    if(this.bloom) {
+      this.bloom.enabled=quality!=='smooth'
+      this.bloom.strength=quality==='cinema'?.58:.42
+      this.bloom.radius=quality==='cinema'?.54:.42
+      this.bloom.threshold=quality==='cinema'?.98:1.04
+    }
+    this.scene.environmentIntensity=quality==='cinema'?.9:quality==='high'?.72:.48
   }
   weather(id) {
     this.sky.set(id)
@@ -103,6 +173,8 @@ export class World {
     const z=trainZ(offset)
     this.train.visible=area===3&&trainVisible(offset,z)
     this.train.position.set(-7,9.8,z)
+    this.trainBeams.visible=this.train.visible
+    this.trainBeams.position.copy(this.train.position)
     this.boat.visible=menu||area===1&&offset<165
     this.surface.visible=this.boat.visible||next===1&&offset>80
     this.boat.position.set(23+5*Math.cos(this.time*0.122),-6,-40+Math.sin(this.time*0.13)*10)
@@ -115,7 +187,10 @@ export class World {
     }
   }
   draw(player,dt,menu=false,shop=false,items=[]) {
-    this.time+=dt
+    const freeze=this.hitStop>0
+    const renderDt=freeze?dt*.12:dt
+    this.hitStop=Math.max(0,this.hitStop-dt)
+    this.time+=renderDt
     uniforms.uTime.value=this.time
     const distance=menu?mod(this.time*6.3+14,SECTION):player.distance
     this.finish.visible=!menu&&player.lap&&distance>player.finish-132
@@ -139,7 +214,7 @@ export class World {
         menu?1:player.area,sectionAt(player.distance+SECTION,player.route),blend)
       this.updateStreet(distance,menu,player)
     }
-    this.runner.update(player,dt)
+    this.runner.update(player,renderDt)
     const cam=this.camera, t=this.time, aspect=cam.aspect
     const portrait=aspect<0.93
     if(menu) {
@@ -159,11 +234,11 @@ export class World {
       const turn=player.lane*LANE-player.x
       const speedFov=1.1+5.2*speedRatio(player.speed)
       const targetFov=player.dash||player.giant?12:player.boost?9.5:player.flight?7:player.mini?-3:player.focus?-4:speedFov
-      this.fovBoost=damp(this.fovBoost,targetFov,player.focus?19:7,dt)
-      this.shake=Math.max(0,this.shake-dt*3.45)
-      this.roll=damp(this.roll,turn*0.029,13,dt)
-      this.look=damp(this.look,player.x,14,dt)
-      this.lift=damp(this.lift,(player.giant?.53:0)+player.y*(player.flight?0.77:0.45)-player.land*0.2-(player.mini?0.63:0),12,dt)
+      this.fovBoost=damp(this.fovBoost,targetFov,player.focus?19:7,renderDt)
+      this.shake=Math.max(0,this.shake-renderDt*3.45)
+      this.roll=damp(this.roll,turn*0.029,13,renderDt)
+      this.look=damp(this.look,player.x,14,renderDt)
+      this.lift=damp(this.lift,(player.giant?.53:0)+player.y*(player.flight?0.77:0.45)-player.land*0.2-(player.mini?0.63:0),12,renderDt)
       cam.fov=58+Math.max(0,1-aspect)*16+this.fovBoost
       const bump=this.shake*this.shake
       const z=6.1+Math.max(0,0.87-aspect)*5.6
@@ -178,6 +253,23 @@ export class World {
       if(cam.view) cam.view.enabled=false
       cam.updateProjectionMatrix()
     }
-    this.renderer.render(this.scene,cam)
+    this.renderer.info.reset()
+    if(this.composer) this.composer.render()
+    else this.renderer.render(this.scene,cam)
+    const stats=this.renderStats
+    stats.frames++
+    stats.calls=this.renderer.info.render.calls
+    stats.triangles=this.renderer.info.render.triangles
+    stats.points=this.renderer.info.render.points
+    stats.lines=this.renderer.info.render.lines
+    const elapsed=performance.now()-this.renderSampleStart
+    if(elapsed>=1000) {
+      stats.fps=stats.frames*1000/elapsed
+      if(globalThis.location?.search.includes('diagnostic')) {
+        document.documentElement.dataset.renderStats=JSON.stringify({...stats,elapsed:Math.round(elapsed)})
+      }
+      stats.frames=0
+      this.renderSampleStart=performance.now()
+    }
   }
 }

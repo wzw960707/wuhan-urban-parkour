@@ -19,6 +19,17 @@ export function trailColor(p) {
   return p.gear.board==='crane'?'#ffcd47':'#f5dfbe'
 }
 
+function groundResponse(p, fallback) {
+  if(p.ruins) {
+    const palette=[['#a4d46e','dust'],['#ff6a2c','ember'],['#baf7ff','ice'],['#e4ad69','dust'],['#fff1c9','stone'],['#62f7ff','crystal'],['#8dffb1','leaf'],['#d69bff','rune']]
+    return palette[p.area%palette.length]
+  }
+  if(p.zone==='rain'||p.area===1) return ['#8cecff','water']
+  if(p.area===2) return ['#ffb04a','dust']
+  if(p.zone==='carnival') return ['#ff68cf','neon']
+  return [fallback,'spark']
+}
+
 function edge(ctx,w,h,color) {
   const gradient=ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,Math.max(w,h)*0.59)
   gradient.addColorStop(0.41,'#00000000')
@@ -125,6 +136,7 @@ export class Effects {
       foot.project(camera)
       const x=(foot.x+1)*w/2, y=(1-foot.y)*h/2
       if(contact&&(riding||step%2===i)) {
+        const [surfaceColor,surface]=groundResponse(p,color)
         for(let j=0;j<2+Math.floor(3*pace)+(p.dash?3:0);j++) {
           const spark=this.pool.pop()??{}
           spark.x=x;spark.y=y
@@ -132,7 +144,8 @@ export class Effects {
           spark.vy=Math.random()*58-45+pace*35
           spark.t=0.13+Math.random()*0.12
           spark.radius=1+Math.random()*1.6+pace
-          spark.col=color
+          spark.col=surfaceColor
+          spark.surface=surface
           this.particles.push(spark)
         }
       }
@@ -267,7 +280,13 @@ export class Effects {
     for(const o of this.particles) {
       o.x+=o.vx*dt;o.y+=o.vy*dt;o.vy+=dt*579;o.t-=dt
       c.fillStyle=o.col;c.globalAlpha=Math.min(1,Math.max(0,o.t*4))
-      c.fillRect(o.x,o.y,o.radius,o.radius*1.2)
+      if(o.surface==='water') {
+        c.beginPath();c.ellipse(o.x,o.y,o.radius*1.8,o.radius*.55,0,0,Math.PI*2);c.strokeStyle=o.col;c.lineWidth=1;c.stroke()
+      } else if(o.surface==='ice'||o.surface==='crystal') {
+        c.save();c.translate(o.x,o.y);c.rotate(o.t*8);c.beginPath();c.moveTo(0,-o.radius*1.3);c.lineTo(o.radius,0);c.lineTo(0,o.radius*1.3);c.lineTo(-o.radius,0);c.closePath();c.fill();c.restore()
+      } else {
+        c.fillRect(o.x,o.y,o.radius,o.radius*1.2)
+      }
       if(o.t>0) this.particles[remaining++]=o
       else this.pool.push(o)
     }

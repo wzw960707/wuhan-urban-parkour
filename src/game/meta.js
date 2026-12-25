@@ -18,7 +18,7 @@ export const nextLevel=profile=>Object.values(levels).find(level=>level.unlock>p
 function defaults() {
   return {...defaultGear(),wallet:0,badges:0,score:0,distance:0,mode:0,muted:false,bgm:45,sfx:85,
     game:'endless',theme:'all',startArea:0,level:'normal',risk:false,day:{},week:{},all:{distance:0},streak:0,lastSeen:0,
-    map:'wuhan',ruinsStart:0,ruinsBest:0,ruinsDistance:0,ruinsTop:[],ruinsWeekly:[],ruinsWon:false,
+    map:'wuhan',quality:'high',ruinsStart:0,ruinsBest:0,ruinsDistance:0,ruinsTop:[],ruinsWeekly:[],ruinsWon:false,
     biomes:[],relics:[],artifacts:[],discovered:[],
     tutorial:{},top:[],weekly:[],ghosts:{},tourWon:false}
 }
@@ -30,6 +30,7 @@ function load(storage) {
   for(const field of ['muted','risk','tourWon','ruinsWon']) profile[field]=saved[field]===true
   for(const field of ['bgm','sfx']) if(Number.isFinite(saved[field])) profile[field]=Math.min(100,amount(saved[field]))
   if([0,1,2].includes(saved.mode)) profile.mode=saved.mode
+  if(['smooth','high','cinema'].includes(saved.quality)) profile.quality=saved.quality
   for(const name of ['day','week','all']) {
     for(const [field,value] of Object.entries(saved[name]??{})) {
       if(Number.isSafeInteger(value)||typeof value==='boolean') profile[name][field]=value

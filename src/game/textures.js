@@ -211,13 +211,17 @@ function reflection(material, water, id=0, gloss=1, tint='#ffac5d') {
   material.customProgramCacheKey=()=>water?'river':'road'
   return material
 }
-export const roads = [false,true].map((road,id)=>reflection(mapped(pavement(road),{repeat:true}),false,id))
+export const roads = [false,true].map((road,id)=>reflection(mapped(pavement(road),{repeat:true,lit:true}),false,id))
 for(let id=2;id<12;id++) {
   const {surface,gloss,reflector}=paving(id)
-  roads.push(reflection(mapped(surface,{repeat:true}),false,id,gloss,reflector))
+  roads.push(reflection(mapped(surface,{repeat:true,lit:true}),false,id,gloss,reflector))
 }
-export const lakeWater=reflection(new T.MeshBasicMaterial({vertexColors:true}),true,7)
-export const water = reflection(new T.MeshBasicMaterial({fog:false}),true)
+const waterMaterial=({vertexColors=false,fog=true}={})=>new T.MeshPhysicalMaterial({
+  vertexColors, color:0x6aa7c4, roughness:.12, metalness:.16, clearcoat:.78, clearcoatRoughness:.08,
+  transparent:true, opacity:.86, fog
+})
+export const lakeWater=reflection(waterMaterial({vertexColors:true}),true,7)
+export const water = reflection(waterMaterial(),true)
 
 function masonry(c,w,h,roof) {
   const dw = roof ? 24 : 64, dh = roof ? 48 : 24

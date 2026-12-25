@@ -14,9 +14,53 @@ const a = new T.Vector3(), b = new T.Vector3()
 const v = new T.Vector3(), normal = new T.Matrix3()
 const q = new T.Quaternion(), matrix = new T.Matrix4()
 const colors = new Map()
-export const solid = new T.MeshLambertMaterial({ vertexColors: true })
+
+// A small, tileable micro-surface is shared by every baked mesh.  The game
+// deliberately stays procedural, but a normal and roughness response gives
+// the existing geometry a much more believable material break-up than a flat
+// vertex colour can provide on its own.  DataTexture keeps this independent of
+// external files and avoids creating a canvas during headless tests.
+function microSurface(size = 64) {
+  // RGBA is intentional.  WebGL2's immutable texture path rejects the
+  // unsized RGB internal format on a number of ANGLE software drivers.
+  const normal = new Uint8Array(size * size * 4)
+  const roughness = new Uint8Array(size * size * 4)
+  for(let y = 0; y < size; y++) for(let x = 0; x < size; x++) {
+    const i = (y * size + x) * 4
+    const wave = Math.sin(x * .71) * Math.cos(y * .53) + Math.sin((x + y) * .19)
+    const slopeX = Math.cos(x * .71) * .045 + Math.cos((x + y) * .19) * .012
+    const slopeY = -Math.sin(y * .53) * .04 + Math.cos((x + y) * .19) * .012
+    normal[i] = 128 + slopeX * 255
+    normal[i + 1] = 128 + slopeY * 255
+    normal[i + 2] = 255
+    normal[i + 3] = 255
+    const value = 132 + wave * 24
+    roughness[i] = roughness[i + 1] = roughness[i + 2] = Math.max(48, Math.min(220, value))
+    roughness[i + 3] = 255
+  }
+  const normalMap = new T.DataTexture(normal, size, size, T.RGBAFormat)
+  normalMap.wrapS = normalMap.wrapT = T.RepeatWrapping
+  normalMap.needsUpdate = true
+  normalMap.colorSpace = T.NoColorSpace
+  const roughnessMap = new T.DataTexture(roughness, size, size, T.RGBAFormat)
+  roughnessMap.wrapS = roughnessMap.wrapT = T.RepeatWrapping
+  roughnessMap.needsUpdate = true
+  roughnessMap.colorSpace = T.NoColorSpace
+  return { normalMap, roughnessMap }
+}
+const surfaceMaps = microSurface()
+const standard = (opts = {}) => new T.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: .73,
+  metalness: .06,
+  normalMap: surfaceMaps.normalMap,
+  roughnessMap: surfaceMaps.roughnessMap,
+  normalScale: new T.Vector2(.22, .22),
+  ...opts
+})
+export const solid = standard()
 export const light = new T.MeshBasicMaterial({ vertexColors: true })
-export const twoSided = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+export const twoSided = standard({ side: T.DoubleSide, roughness: .8 })
 
 export class Kit {
   constructor() {
@@ -134,8 +178,19 @@ export function texture(el, repeat = false) {
 }
 
 export function mapped(el, { lit = false, repeat = false, ...opts } = {}) {
-  const Mat = lit ? T.MeshLambertMaterial : T.MeshBasicMaterial
-  return new Mat({ map: texture(el, repeat), vertexColors: true, ...opts })
+  const Mat = lit ? T.MeshStandardMaterial : T.MeshBasicMaterial
+  return new Mat({
+    map: texture(el, repeat),
+    vertexColors: true,
+    ...(lit ? {
+      roughness: .78,
+      metalness: .03,
+      normalMap: surfaceMaps.normalMap,
+      roughnessMap: surfaceMaps.roughnessMap,
+      normalScale: new T.Vector2(.17, .17)
+    } : {}),
+    ...opts
+  })
 }
 
 function halo(shadow) {

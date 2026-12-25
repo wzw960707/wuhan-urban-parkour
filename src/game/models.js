@@ -317,6 +317,12 @@ export class Props {
         this.free[key]??=[]
         model=this.free[key].pop()??this.templates[key].clone()
         model.userData.key=key
+        model.traverse(object=>{
+          if(object.isMesh) {
+            object.castShadow=true
+            object.receiveShadow=true
+          }
+        })
         if(skin&&['barrier','bikes'].includes(item.kind)) model.scale.y=item.kind==='barrier'?1.06:.94
         this.used.set(item,model)
         this.scene.add(model)

@@ -214,6 +214,15 @@ export class Sky {
     this.hemi = new T.HemisphereLight()
     this.sun = new T.DirectionalLight()
     this.sun.position.set(-6,7,-9)
+    this.sun.castShadow=true
+    this.sun.shadow.mapSize.set(1024,1024)
+    this.sun.shadow.camera.near=.5
+    this.sun.shadow.camera.far=180
+    this.sun.shadow.camera.left=-28
+    this.sun.shadow.camera.right=28
+    this.sun.shadow.camera.top=32
+    this.sun.shadow.camera.bottom=-12
+    this.sun.shadow.bias=-0.00035
     this.fill = new T.DirectionalLight()
     this.fill.position.set(5,4,6)
     this.rim=new T.DirectionalLight(0xffddaa,0.6)
