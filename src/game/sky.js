@@ -54,8 +54,10 @@ function getClouds() {
   return clouds
 }
 
-function paintSky(ctx,w,h,id) {
-  const { sky, rim, cloud:shade, buildings } = weather[id]
+function paintSky(ctx,w,h,id,rural=false) {
+  const { sky, rim, cloud:shade, buildings } = rural&&id===0?{
+    sky:[[37,115,192],[74,178,238],[151,223,255],[241,249,218]],rim:[255,255,255],cloud:[189,219,244]
+  }:weather[id]
   const data = getClouds()
   const bitmap = canvas(W,H,c=>{
     const pixels = c.createImageData(W,H)
@@ -112,6 +114,18 @@ function paintSky(ctx,w,h,id) {
       ctx.fillRect(-225-rand()*180,-115-rand()*36,rand()*240,rand()*2)
     }
   }
+  if(rural) {
+    for(let layer=0;layer<4;layer++) {
+      ctx.fillStyle=(night?['#60558e','#473e74','#3e3c63','#24294d']:['#9bc9cf','#79adb0','#639c91','#467d75'])[layer]
+      ctx.beginPath();ctx.moveTo(-1610,420)
+      for(let x=-1610;x<=1610;x+=5) {
+        const y=noise(x/126,5+layer)*96+noise(x/34,layer)*16
+        ctx.lineTo(x,-y*(1-layer*.19)-35+layer*22)
+      }
+      ctx.lineTo(1610,420);ctx.fill()
+    }
+    return
+  }
   // Four overlapping banks. Spires, setbacks and rooftop beacons are
   // silhouettes here, so the distant skyline costs a single draw call.
   buildings.forEach((col,layer) => {
@@ -167,11 +181,34 @@ function paintSky(ctx,w,h,id) {
   }
 }
 
+// Fog, fill, sky filter and haze density. Blend through the passage
+// using precomputed linear colours, including during weather changes.
+const atmospheres=[
+  [0xffb688,0xffdfb3,0xffedd5,.0098],[0xcbabdf,0x91cfff,0xffffff,.0077],
+  [0xf9ab63,0xffb675,0xffd6a3,.0104],[0x8875dd,0x659cff,0xbbbaff,.0092],
+  [0x28527a,0x65ddff,0x78ceff,.015],[0x93bfda,0xe1faff,0xd4faff,.011],
+  [0xd88645,0xffbb6e,0xffbe72,.014],[0xb3e3e6,0xb1f9ec,0xd6ffff,.0088],
+  [0xc3dea6,0xd0ffad,0xfaffce,.011],[0xbce9ff,0xfff8d2,0xffffff,.0073],
+  [0x95ced8,0x85e0ff,0xb2e3ff,.012],[0xc95aba,0xff75c1,0xd59cff,.0093]
+].map(([fog,fill,sky,density],id)=>({
+  fog:new T.Color(fog),fill:new T.Color(fill),sky:new T.Color(sky),density,
+  rural:id>=7&&id<=10?1:0,indoor:id>=4&&id<=6?1:0
+}))
+
 export class Sky {
   constructor(scene) {
     this.scene = scene
     this.maps = []
     this.back = new T.Mesh(new T.PlaneGeometry(480,225),new T.MeshBasicMaterial({ fog:false,depthWrite:false }))
+    this.hills={value:null}
+    this.mix={value:0}
+    this.tint=new T.Color()
+    this.back.material.onBeforeCompile=shader=>{
+      shader.uniforms.uHills=this.hills
+      shader.uniforms.uRural=this.mix
+      shader.fragmentShader='uniform sampler2D uHills; uniform float uRural;\n'+shader.fragmentShader.replace(
+        '#include <map_fragment>', 'diffuseColor *= mix(texture2D(map,vMapUv),texture2D(uHills,vMapUv),uRural);')
+    }
     this.back.renderOrder = -2
     this.back.position.set(0,53.90625,-150)
     this.hemi = new T.HemisphereLight()
@@ -199,8 +236,12 @@ export class Sky {
 
   set(id) {
     const p = weather[id]
-    this.maps[id] ??= texture(canvas(3072,1440,(...args)=>paintSky(...args,id)))
-    this.back.material.map = this.maps[id]
+    this.maps[id] ??= {
+      city:texture(canvas(2560,1200,(...args)=>paintSky(...args,id))),
+      hills:texture(canvas(1536,720,(...args)=>paintSky(...args,id,true)))
+    }
+    this.back.material.map=this.maps[id].city
+    this.hills.value=this.maps[id].hills
     this.scene.background = new T.Color(p.fog)
     this.scene.fog.color.set(p.fog)
     this.scene.fog.density = p.density
@@ -214,10 +255,22 @@ export class Sky {
     this.mode=id
     this.birds.visible = id!==1
   }
-  update(t,zone,mist=false,dt=0) {
-    const density=weather[this.mode].density
+  update(t,zone,mist=false,dt=0,area=0,next=area,f=0) {
+    const a=atmospheres[area], b=atmospheres[next], p=weather[this.mode]
+    const indoor=mix(a.indoor,b.indoor,f)
+    this.mix.value=mix(a.rural,b.rural,f)
+    this.back.material.color.lerpColors(a.sky,b.sky,f)
+    this.birds.visible=this.mode!==1&&indoor<.5&&zone!=='rest'
     const fog=this.scene.fog
-    fog.density+=((mist?0.022:density)-fog.density)*(1-Math.exp(-dt*6))
+    fog.color.lerpColors(a.fog,b.fog,f).lerp(this.tint.set(p.fog),(.32+.28*(this.mode===1))*(1-indoor)*(1-this.mix.value*.74))
+    this.scene.background.copy(fog.color)
+    this.fill.color.lerpColors(a.fill,b.fill,f).lerp(this.tint.set(p.fill),.26)
+    this.fill.intensity=1.14+.82*indoor
+    this.hemi.color.set(p.ambient).lerp(this.tint.set(0xfffaff),indoor*.82)
+    this.hemi.intensity=p.intensity+indoor*.84
+    const density=mix(a.density,b.density,f)+(p.density-.0088)*(1-indoor)
+    this.mist=T.MathUtils.damp(this.mist??0,mist?1:0,6,dt)
+    fog.density=mix(density,.022,this.mist)
     const hue=zone==='rain'?0xffc344:zone==='narrow'?0xac76ff:zone==='carnival'?0xff654a:zone==='rest'?0x43f6ee:null
     this.rim.color.set(hue??(this.mode===1?0xff91cc:0xffdec6))
     this.rim.intensity=hue?1.16+Math.sin(t*5)*0.15:0.54

@@ -250,7 +250,7 @@ export class Runner {
   }
   update(p,dt) {
     const riding=p.gear.board!=='shoes'
-    this.phase+=dt*(riding?4.2:12.6+0.14*(p.speed-13))*(p.y>0?0.4:1)
+    this.phase+=dt*(riding?4.2:13.2+0.21*(p.speed-15))*(p.y>0?0.4:1)
     const wave=Math.sin(this.phase),stride=Math.cos(this.phase)
     const outfit=p.gear.skin==='classic'?p.gear.hero:p.gear.skin
     for(const id in this.outfits) this.outfits[id].group.visible=id===outfit

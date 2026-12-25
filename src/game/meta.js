@@ -1,3 +1,4 @@
+import { themes, routeFor } from './route.js'
 import { modes, levels } from './events.js'
 import { catalog, defaultGear, loadout, shopAction } from './shop.js'
 import { awardMissions } from './missions.js'
@@ -13,7 +14,7 @@ export const nextLevel=profile=>Object.values(levels).find(level=>level.unlock>p
 
 function defaults() {
   return {...defaultGear(),wallet:0,badges:0,score:0,distance:0,mode:0,muted:false,bgm:45,sfx:85,
-    game:'endless',level:'normal',risk:false,day:{},week:{},all:{distance:0},streak:0,lastSeen:0,
+    game:'endless',theme:'all',startArea:0,level:'normal',risk:false,day:{},week:{},all:{distance:0},streak:0,lastSeen:0,
     tutorial:{},top:[],weekly:[],ghosts:{},tourWon:false}
 }
 
@@ -29,6 +30,8 @@ function load(storage) {
       if(Number.isSafeInteger(value)||typeof value==='boolean') profile[name][field]=value
     }
   }
+  if(typeof saved.theme==='string'&&Object.hasOwn(themes,saved.theme)) profile.theme=saved.theme
+  profile.startArea=routeFor(profile.theme,saved.startArea)[0]
   if(Object.hasOwn(modes,saved.game)) profile.game=saved.game
   if(Object.hasOwn(levels,saved.level)&&levels[saved.level].unlock<=profile.all.distance) profile.level=saved.level
   for(const [id,item] of Object.entries(catalog)) {
@@ -100,6 +103,17 @@ export class Meta {
     this.save()
     return true
   }
+  selectRoute(field,value) {
+    const p=this.data
+    if(field==='theme'&&Object.hasOwn(themes,value)) {
+      p.theme=value
+      p.startArea=routeFor(value,p.startArea)[0]
+    } else if(field==='startArea'&&themes.all.stops.includes(Number(value))) {
+      p.startArea=Number(value)
+      if(!themes[p.theme].stops.includes(p.startArea)) p.theme='all'
+    } else return
+    this.save()
+  }
   begin(date=new Date(),seed) {
     this.refresh(date)
     const profile=this.data
@@ -111,7 +125,7 @@ export class Meta {
     profile.tutorial.started=true
     if(tutorial||profile.game==='timed') this.save()
     this.notices=[]
-    return {mode:profile.game,level:profile.level,risk:profile.risk,gear:loadout(profile),weekend:this.weekend,seed,tutorial}
+    return {mode:profile.game,theme:profile.theme,startArea:profile.startArea,level:profile.level,risk:profile.risk,gear:loadout(profile),weekend:this.weekend,seed,tutorial}
   }
   learn(action) {
     if(action==='drop') action='slide'

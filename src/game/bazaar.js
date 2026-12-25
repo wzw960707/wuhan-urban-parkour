@@ -133,18 +133,20 @@ function scenery(id,span) {
 
 export class StreetShow {
   constructor(scene) {
-    this.sets=streets.map(({id,end,start})=>scenery(id,end-start))
+    this.sets={}
+    for(const {id,end,start} of streets) this.sets[id]??=scenery(id,end-start)
     const k=new Kit()
     k.ring(0,0,0,1,0.052,gold,light,PI/2)
     k.ring(0,0.024,0,0.82,0.017,cream,light,PI/2)
     this.wave=k.bake()
     this.sail=kite()
-    scene.add(...this.sets,this.sail,this.wave)
+    scene.add(...Object.values(this.sets),this.sail,this.wave)
   }
   update(p,time,menu) {
     const offset=mod(p.distance,SECTION)
-    for(let i=0;i<streets.length;i++) {
-      const {id,start}=streets[i], group=this.sets[i]
+    const {start}=streets[p.area]
+    for(const id in this.sets) {
+      const group=this.sets[id]
       group.visible=!menu&&(p.street===id||p.preview?.id===id)
       if(!group.visible) continue
       group.position.z=offset-start

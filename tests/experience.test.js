@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Run, STEP, approaching, tutorialCue, multi } from '../src/game/run.js'
 import { keyMap } from '../src/game/controls.js'
-import { LANE, SECTION } from '../src/game/route.js'
-import { eventFor, generateSection, lengths } from '../src/game/events.js'
+import { LANE, SECTION, areas } from '../src/game/route.js'
+import { eventFor, generateSection, lengths, restStart } from '../src/game/events.js'
 import { trainVisible, trainZ, updateEnvironment } from '../src/game/environment.js'
 import { defaultGear, loadout } from '../src/game/shop.js'
 
@@ -43,7 +43,7 @@ test('三款过早随安全道分布，任意种子首圈都可集齐，补给�
       const {objects,safe}=generateSection(start,previous,seed,'extreme',true)
       previous=safe
       for(const item of objects.filter(i=>i.pickup&&i.kind!=='coin')) {
-        assert.ok(item.z<start+200)
+        assert.ok(item.z<start+restStart)
         assert.ok(!objects.some(o=>!o.pickup&&o.lane===item.lane&&Math.abs(o.z-item.z)<7))
         kinds.add(item.kind)
       }
@@ -151,7 +151,7 @@ test('极速冲刺跨两道吸币但不吸过早，不延长磁铁，取消后�
 test('桥面侧风先预告再起风，随圈换向，轮渡与两班光谷列车各只播报一次',()=>{
   const {run,p,events}=empty()
   let alert,begin,direction
-  for(let d=0;d<960;d++) {
+  for(let d=0;d<4*SECTION;d++) {
     p.distance=d
     updateEnvironment(p,run.emit)
     if(p.signal==='windSoon'&&!alert) {
@@ -169,7 +169,7 @@ test('桥面侧风先预告再起风，随圈换向，轮渡与两班光谷列�
   }
   assert.ok(begin-alert>=40)
   assert.deepEqual(events,['ferry','windSoon','wind','train','train'])
-  p.distance=begin+960;updateEnvironment(p,run.emit)
+  p.distance=begin+areas.length*SECTION;updateEnvironment(p,run.emit)
   assert.equal(p.windDirection,-direction)
   run.reset()
   assert.equal(run.p.signal,null)
@@ -182,7 +182,7 @@ test('逆风与顺风阻尼有别，预警时不干预，所有相邻安全道�
     for(const wind of [-1,0,1]) {
       const seed=wind*(to-from)>0?1:0
       const {run,p}=empty({seed})
-      Object.assign(p,{lane:from,x:LANE*from,distance:9600+SECTION+(wind?84:50),shield:0})
+      Object.assign(p,{lane:from,x:LANE*from,distance:4*areas.length*SECTION+SECTION+(wind?84:50),shield:0})
       p.gear.pace=1.09
       advance(run,0.1)
       assert.equal(p.x,LANE*from)
@@ -206,7 +206,7 @@ test('极限风险合约满级踏浪板，无盾只变道穿过多圈双向侧�
   p.gear.pace=1.09
   let last=0,windTurns=0
   const directions=new Set()
-  while(p.distance<960*4&&!p.dead) {
+  while(p.distance<areas.length*SECTION*4&&!p.dead) {
     p.shield=0
     const obstacle=run.items.find(o=>!o.pickup&&o.target>last)
     if(obstacle&&obstacle.target-p.distance<13) {

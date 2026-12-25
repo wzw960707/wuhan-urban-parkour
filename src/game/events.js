@@ -14,7 +14,7 @@ export const events={
   narrow:{name:'极限窄道',hint:'双车封路 · 跟币变道'}
 }
 export const tourSeed=430100
-export const eventStart=96, eventEnd=192, restStart=SECTION-TILE
+export const eventStart=96, eventEnd=SECTION-TILE-8, restStart=SECTION-TILE
 const lanes=[-1,0,1]
 const pick=(array,rand)=>array[Math.floor(rand()*array.length)]
 const weights=[
@@ -108,6 +108,9 @@ export function generateSection(start,previous,seed,level,risk) {
     position=112+rand()*4
   }
   while(position<eventEnd) {
+    // Reserve two full rows inside a challenge, including time to clear
+    // the rear face of the last bus before the reward line.
+    if(event&&position>86&&position<114) position=114
     const special=position>=eventStart?event:null
     if(special==='rain') break
     const result=row(index++,start+position,previous,rand,level,special)
@@ -121,9 +124,12 @@ export function generateSection(start,previous,seed,level,risk) {
     }
     previous=result.safe
     objects.push(...result.objects)
-    const spacing=start+position<80?39:(start<SECTION*2?36:32)+rand()*4
-    const gap=special==='carnival'?22:special==='narrow'?26:spacing/(start+position<80?1:density)
-    position+=Math.max(21,gap)
+    const spacing=(start<SECTION*2?46:43)+rand()*5
+    // At 27.8 × 1.09 + 4 m/s, even two facing buses leave over
+    // 0.59 s between contact volumes (3.82 / 1.18 m on each side).
+    const gap=special==='carnival'?27:special==='narrow'?29:spacing/density
+    if(event&&!special&&position+gap>86) position=114
+    else position+=Math.max(27,gap)
   }
   if(event==='rain') {
     for(let offset=eventStart;offset<eventEnd;offset+=2) {
@@ -131,11 +137,8 @@ export function generateSection(start,previous,seed,level,risk) {
         !placed&&lane===previous&&offset===132?toy:'coin'))
     }
   }
-  // The final bright beat in Optics Valley must have a prize even when
-  // the last random row ends early. Continue the existing safe lane.
-  if(section%4===3) {
-    for(const z of [194,197]) objects.push(pickup(previous,start+z))
-  }
+  // Lead out on the same safe lane, through the last neon beat.
+  for(const z of [eventEnd+2,eventEnd+5]) objects.push(pickup(previous,start+z))
   for(let offset=restStart;offset<SECTION;offset+=2) {
     for(const lane of lanes) objects.push(pickup(lane,start+offset))
   }

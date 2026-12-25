@@ -1,4 +1,4 @@
-import { LANE, SECTION, areas, sectionAt, mod } from './route.js'
+import { LANE, SECTION, areas, sectionAt, routeFor, passage, mod } from './route.js'
 import { eventFor, generateSection, levels, tourSeed, updateZone } from './events.js'
 import { controls } from './controls.js'
 import { steeringRate, updateEnvironment, updateStreet } from './environment.js'
@@ -8,6 +8,9 @@ import { defaultGear, loadout } from './shop.js'
 export { lengths, row } from './events.js'
 export const STEP=1/120
 export const dashDuration=4
+export const BASE_SPEED=15, TOP_SPEED=27.8
+export const speedRatio=speed=>clamp((speed-BASE_SPEED)/(TOP_SPEED-BASE_SPEED),0,1)
+export const paceAt=distance=>TOP_SPEED-(TOP_SPEED-BASE_SPEED)*Math.exp(-distance/770)
 export const tourLength=SECTION*areas.length
 export const tier=player=>Math.min(5,1+Math.floor(player.streak/6))
 export const multi=player=>tier(player)*(player.double?2:1)*(player.zone==='carnival'?2:1)*
@@ -42,7 +45,8 @@ export class Run {
     const seed=mode==='tour'?tourSeed:(options.seed??this.random()*4294967296)>>>0
     const level=mode==='endless'?(options.level??'normal'):'normal'
     const risk=mode==='endless'&&!!options.risk
-    this.p={x:0,y:0,lane:0,vy:0,jumps:0,land:0,flip:0,slide:0,grace:0,dash:0,
+    const route=routeFor(options.theme,options.startArea)
+    this.p={route,area:route[0],finish:route.length*SECTION,x:0,y:0,lane:0,vy:0,jumps:0,land:0,flip:0,slide:0,grace:0,dash:0,
       turn:0,queuedTurn:null,steer:controls.keyboard.steer,buffer:0,drag:0,slow:0,plum:0,focus:0,scale:1,glow:0,
       breakfast:{bowl:0,doupi:0,plum:0},signal:null,windDirection:0,tutorial:!!options.tutorial,
       street:null,preview:null,beat:-1,onBeat:false,meals:0,lastDish:null,lastBite:-Infinity,
@@ -50,7 +54,7 @@ export class Run {
       magnet:0,double:0,energy:gear.energy,shield:gear.shield+gear.extra,streak:0,comboTime:0,
       coins:0,picked:0,magnetCoins:0,coinValue:0,dodges:0,peak:1,hits:0,clean:0,events:0,badges:0,
       gear,activeReady:true,mode,level,risk,weekend,seed,section:0,event:eventFor(seed,0),zone:null,
-      speed:12,distance:0,score:0,time:0,elapsed:0,dead:false,finished:false,revived:false,spent:0,trace:[0]}
+      speed:BASE_SPEED*gear.pace,distance:0,score:0,time:0,elapsed:0,dead:false,finished:false,revived:false,spent:0,trace:[0]}
     this.items=[]
     this.next=0
     this.previous=0
@@ -58,7 +62,7 @@ export class Run {
   }
   generate() {
     const player=this.p
-    while(this.next<player.distance+135 && (player.mode!=='tour'||this.next<tourLength)) {
+    while(this.next<player.distance+135 && (player.mode!=='tour'||this.next<player.finish)) {
       const result=generateSection(this.next,this.previous,player.seed,player.level,player.risk)
       this.previous=result.safe
       this.items.push(...result.objects)
@@ -272,7 +276,7 @@ export class Run {
       }
     }
     player.buffer=decay(player.buffer,dt)
-    const base=(12+10.8*(1-Math.exp(-player.distance/770)))*player.gear.pace
+    const base=paceAt(player.distance)*player.gear.pace
     player.speed=base+(player.dash?9.4:player.boost?4:0)-player.drag*21
   }
   land() {
@@ -329,20 +333,22 @@ export class Run {
     }
     this.move(dt)
     player.distance+=player.speed*dt
-    if(player.mode==='tour') player.distance=Math.min(tourLength,player.distance)
+    if(player.mode==='tour') player.distance=Math.min(player.finish,player.distance)
+    const atFinish=player.mode==='tour'&&player.distance>=player.finish
+    if(!atFinish) player.area=sectionAt(player.distance,player.route)
     updateEnvironment(player,this.emit)
     updateStreet(this)
     player.score+=(player.distance-last)*multi(player)*(player.boost?3:1)
     if(!player.hits) player.clean=player.distance
     if(player.elapsed+1e-9>=player.trace.length&&player.trace.length<3601) player.trace.push(Math.round(player.distance))
-    const area=sectionAt(player.distance)
-    const finalStretch=player.mode==='tour'&&player.distance>=tourLength-SECTION
+    const area=player.area
+    const finalStretch=player.mode==='tour'&&player.distance>=player.finish-SECTION
     if(mod(last,SECTION)<SECTION-42&&mod(player.distance,SECTION)>=SECTION-42) {
-      this.emit('soon',finalStretch?'最后 42 m · 冲向终点':'桥下补给 · 下一站 '+areas[(area+1)%4])
+      this.emit('soon',finalStretch?'最后 42 m · 冲向终点':passage(area)+' · 下一站 '+areas[sectionAt(player.distance+SECTION,player.route)])
     }
-    if(sectionAt(last)!==area&&!finalStretch) this.emit('enter',areas[area])
-    if(player.mode!=='tour'||player.distance<tourLength) updateZone(player,last,this.emit)
-    if((player.mode==='timed'&&player.elapsed>=60-1e-9)||(player.mode==='tour'&&player.distance>=tourLength)) {
+    if(!atFinish&&sectionAt(last,player.route)!==area) this.emit('enter',areas[area])
+    if(!atFinish) updateZone(player,last,this.emit)
+    if((player.mode==='timed'&&player.elapsed>=60-1e-9)||atFinish) {
       player.finished=true
       this.emit('finish')
       return
@@ -356,7 +362,7 @@ export class Run {
 // Use the intended lane so the cue clears as soon as the player commits.
 export function approaching(player,items) {
   if(player.dead||player.finished||player.dash||player.grace||player.flight) return null
-  let nearest=null, seconds=player.street==='steam'?1.35:1.05
+  let nearest=null, seconds=player.street==='steam'?1.42:1.16
   for(const item of items) {
     if(item.pickup||item.gone||item.cleared||item.lane!==player.lane) continue
     const gap=item.z-player.distance-item.length-0.27

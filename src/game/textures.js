@@ -1,11 +1,16 @@
 import * as T from 'three'
+import { paving } from './paving.js'
+import { SECTION } from './route.js'
+import { eventStart, eventEnd, restStart } from './events.js'
 import { canvas, mapped, random, texture } from './geometry.js'
 
-export const uniforms = { uTime:{value:0}, uMode:{value:0}, uDistance:{value:0}, uAccent:{value:new T.Vector3()} }
+export const uniforms = { uTime:{value:0}, uPace:{value:0}, uMode:{value:0}, uDistance:{value:0}, uAccent:{value:new T.Vector3()} }
 // Bake every storefront and vehicle sign into one texture. A gutter on
 // each cell prevents colour bleed when the label is sampled obliquely.
 const signs = new Map()
-const signSheet=canvas(2048,1536,()=>{})
+const signSheet=canvas(3072,2048,()=>{})
+const columns=signSheet.width/512
+export const signStats=()=>({used:signs.size,capacity:columns*signSheet.height/128})
 const atlas=mapped(signSheet)
 export const font = '"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif'
 export function label(text, bg='#aa271c', fg='#ffe9ac', vertical=false) {
@@ -31,7 +36,7 @@ export function label(text, bg='#aa271c', fg='#ffe9ac', vertical=false) {
       ;[...text].forEach((s,i)=>c.fillText(s,w/2,h/2-5+(i+0.5-text.length/2)*spacing))
     } else c.fillText(text,w/2,h/2-6,w-38)
   })
-  const x=(signs.size%4)*512, y=Math.floor(signs.size/4)*128
+  const x=(signs.size%columns)*512, y=Math.floor(signs.size/columns)*128
   if(y>=signSheet.height) throw new RangeError('Sign atlas full')
   const c=signSheet.getContext('2d')
   c.fillStyle=bg
@@ -42,7 +47,8 @@ export function label(text, bg='#aa271c', fg='#ffe9ac', vertical=false) {
   c.drawImage(surface,0,0)
   c.restore()
   atlas.map.needsUpdate=true
-  const mat={atlas,vertical,x:(x+4)/2048,y:1-(y+124)/1536,w:504/2048,h:120/1536}
+  const mat={atlas,vertical,x:(x+4)/signSheet.width,y:1-(y+124)/signSheet.height,
+    w:504/signSheet.width,h:120/signSheet.height}
   signs.set(key,mat)
   return mat
 }
@@ -138,16 +144,17 @@ noiseMap.colorSpace=T.NoColorSpace
 
 // Evaluate the evening sky and lamp reflections in view space so wet
 // streaks stay in the right direction when the camera follows lane changes.
-function reflection(material, water) {
+function reflection(material, water, id=0, gloss=1, tint='#ffac5d') {
+  const surface={uFinish:{value:new T.Vector2(id,gloss)},uTint:{value:new T.Color(tint).convertLinearToSRGB()}}
   material.onBeforeCompile = shader=>{
-    Object.assign(shader.uniforms,uniforms,{uNoise:{value:noiseMap}})
+    Object.assign(shader.uniforms,uniforms,surface,{uNoise:{value:noiseMap}})
     shader.vertexShader='varying vec3 vRoad; varying vec3 vLocal;\n'+shader.vertexShader.replace('#include <project_vertex>',`
       #include <project_vertex>
       vRoad=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;
       vLocal=position;`)
     shader.fragmentShader = `
       varying vec3 vRoad; varying vec3 vLocal;
-      uniform float uMode; uniform float uTime; uniform float uDistance; uniform vec3 uAccent; uniform sampler2D uNoise;
+      uniform vec2 uFinish; uniform vec3 uTint; uniform float uPace; uniform float uMode; uniform float uTime; uniform float uDistance; uniform vec3 uAccent; uniform sampler2D uNoise;
       float n(vec2 p){return texture2D(uNoise,p).r;}
     `+shader.fragmentShader.replace('#include <fog_fragment>',`
       vec2 p=vLocal.xz;
@@ -158,6 +165,10 @@ function reflection(material, water) {
       float rain=.38*night;
       float dir=vRoad.x/z;
       ${water ? `
+        if(uFinish.x>6.) {
+          blue=mix(vec3(.08,.62,.69),vec3(.06,.24,.49),night);
+          gold=mix(vec3(.76,.98,.86),vec3(.47,.68,.99),night);
+        }
         float ripple=n(p*vec2(.002,.023)+vec2(.01,.033)*uTime)
           +.47*n(p*vec2(.008,.065)-vec2(.02,.044)*uTime);
         float path=exp(-abs(dir+.226)*7.);
@@ -169,26 +180,29 @@ function reflection(material, water) {
       ` : `
         float streak=n(p*vec2(.024,.09));
         float wetness = n(p*vec2(.004,.006))*.55 + streak*.35 + n(p*vec2(.08,.24))*.16;
-        float gloss = (smoothstep(.50,.84,wetness)*.73+.055)*(1.+rain);
+        float gloss = (smoothstep(.50,.84,wetness)*.73+.055)*(1.+rain)*uFinish.y;
         float flash = exp(-abs(dir+.224)*10.);
         float lamps = exp(-abs(abs(p.x)-4.36)*2.2);
         float falloff = smoothstep(.3,7.,z);
         float track = uDistance-vRoad.z-cameraPosition.z;
-        float block = mod(track,240.);
-        float district = floor(mod(track,960.)/240.);
-        float modern = step(2.5,district);
+        float block = mod(track,${SECTION}.);
+        float district = uFinish.x;
+        float modern = 1.-step(.5,abs(district-3.));
         float bridge = 1.-step(.5,abs(district-1.));
-        float tunnel = smoothstep(194.,203.,block)*(1.-smoothstep(235.,240.,block));
+        float tunnel = smoothstep(${restStart-6}.,${restStart+3}.,block)*(1.-smoothstep(${SECTION-5}.,${SECTION}.,block));
         vec3 tv = vec3(.12,.84,1.);
-        vec3 tint = mix(gold,mix(tv,vec3(1.,.15,.62),step(0.,p.x)),modern);
+        vec3 tint = mix(uTint,mix(tv,vec3(1.,.15,.62),step(0.,p.x)),modern);
         float openSky = mix(.32,1.,bridge)*(1.-tunnel);
         float edge = smoothstep(2.5,5.1,abs(p.x));
-        float special = smoothstep(90.,99.,block)*(1.-smoothstep(186.,196.,block));
+        float special = smoothstep(${eventStart-6}.,${eventStart+3}.,block)*(1.-smoothstep(${eventEnd-6}.,${eventEnd+4}.,block));
         vec3 strip = mix(uAccent*special,tv,tunnel);
         gl_FragColor.rgb *= mix(vec3(.92,.93,1.04),vec3(.49,.50,.74),night);
         gl_FragColor.rgb *= 1.-edge*.22-tunnel*.35;
         gl_FragColor.rgb += (blue*.28+gold*flash*openSky*1.14+tint*lamps*.72) * gloss * falloff;
         gl_FragColor.rgb += (gold*.13*flash*openSky+tint*.08*lamps)*falloff;
+        // Sweep only the shoulders, keeping the middle lanes legible.
+        float chase = pow(max(0.,cos(p.y*1.57+uTime*4.)),10.);
+        gl_FragColor.rgb += tint*lamps*chase*(.09+.24*uPace)*falloff;
         gl_FragColor.rgb += strip*(.042+(.22+gloss*.87)*edge+.14*gloss);
         gl_FragColor.rgb += vec3(.095,.087,.065)*step(1.5,uMode);
       `}
@@ -197,7 +211,12 @@ function reflection(material, water) {
   material.customProgramCacheKey=()=>water?'river':'road'
   return material
 }
-export const roads = [false,true].map(road=>reflection(mapped(pavement(road),{repeat:true}),false))
+export const roads = [false,true].map((road,id)=>reflection(mapped(pavement(road),{repeat:true}),false,id))
+for(let id=2;id<12;id++) {
+  const {surface,gloss,reflector}=paving(id)
+  roads.push(reflection(mapped(surface,{repeat:true}),false,id,gloss,reflector))
+}
+export const lakeWater=reflection(new T.MeshBasicMaterial({vertexColors:true}),true,7)
 export const water = reflection(new T.MeshBasicMaterial({fog:false}),true)
 
 function masonry(c,w,h,roof) {

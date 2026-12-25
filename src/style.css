@@ -355,3 +355,15 @@ button.selected:disabled {opacity:1}
 #tutorial[data-signal=beat] {background:#59226b;color:#ffddff;border-color:#ff77ed}
 .tasting {margin-top:.66em;color:#ffdc8c;font-weight:bold;line-height:1.65}
 .tasting small {display:block;color:#d7efff;font-weight:normal}
+
+.route-picker {text-align:left;border-top:1px solid #9abbec33;padding:.82em .25em 0}
+.route-picker .collections,.route-picker .stops {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.42em;margin:.58em 0 .96em}
+.route-picker .collections .chip:first-child {grid-column:span 2}
+.route-picker .chip {gap:.38em;min-height:39px;padding:.6em .16em;font-size:clamp(10px,3.08cqw,14px);border-radius:.65em}
+.route-picker .stops .chip {justify-content:start;padding-left:.62em}
+.route-picker i {font:800 .87em Arial;color:#ffbf61;letter-spacing:.04em}
+.route-picker .chip.selected {background:linear-gradient(105deg,#075475,#183657);color:#c4faff}
+.route-picker .recap {text-align:center;font-size:.9em}
+@media(max-width:360px) {
+  .route-picker .stops .chip {padding-left:.28em}
+}

@@ -1,6 +1,6 @@
 import { icon } from './icons.js'
 import { drawLogo } from './logo.js'
-import { areas, sectionAt, SECTION } from './route.js'
+import { areas, passage, SECTION, themes } from './route.js'
 import { weather } from './sky.js'
 import { multi, tier } from './run.js'
 import { dishes, meals } from './market.js'
@@ -112,9 +112,9 @@ export class UI {
     $('farthest').textContent=integer(this.records.distance)
     if(state==='title') {
       $('wallet').textContent=funds(profile)
-      $('mode-label').textContent=modeName(profile.game,profile.level,profile.risk)+' ›'
+      $('mode-label').textContent='选赛道 ›'
       $('notice').textContent=this.meta.sessionOnly?'无法写入本地存档 · 仅本次有效':this.meta.notices.join(' · ')||mileage(profile)
-      $('loadout').textContent=Object.values(profile.equipped).filter(id=>id!=='classic').map(id=>catalog[id].name).join('  /  ')+(this.meta.weekend?' · 周末双倍币':'')
+      $('loadout').textContent=modeName(profile.game,profile.level,profile.risk)+' · '+themes[profile.theme].name+' · '+areas[profile.startArea].split(' · ')[0]+'出发'+(this.meta.weekend?' · 周末双倍币':'')
       $('start-label').textContent=profile.game==='timed'&&profile.day.timed?'切换赛道':'开始奔跑'
     }
     if(!modal) return
@@ -141,7 +141,7 @@ export class UI {
     const found=Object.keys(dishes).filter(id=>p.breakfast[id])
     const menu=found.map(id=>`${dishes[id]} ×${p.breakfast[id]}`).join(' · ')
     const summary=`<p class="recap">${modeName(p.mode,p.level,p.risk)} · 种子 ${p.seed}<br>通币 ${p.coins} · 闪避 ${p.dodges} · 徽章 ${p.badges} · 最高连击 ×${p.peak}</p><p class="tasting">江城食单 ${found.length}/7 · 套餐 ×${p.meals}<small>${menu||'沿通币路线寻找第一味'}</small></p>`
-    const district=areas[p.mode==='tour'&&p.finished?3:sectionAt(p.distance)]
+    const district=areas[p.area]
     const finish=button('finish','结束结算','flag')
     if(state==='paused') dialog(district,'已暂停',stats+summary,resume+finish)
     if(state==='revive') {
@@ -178,12 +178,15 @@ export class UI {
       text=(cue.ready?'':'准备 · ')+actions[cue.action]
       if(p.preview) update($('area'),`前方 · ${p.preview.name}`)
     }
+    else if(p.signal==='windSoon') text=`${arrow} 侧风将至 · ${p.egg?'暖胃稳步':'逆风稍慢'}`
+    else if(p.signal==='wind') text=`${arrow} ${arrow} ${p.area===9?'草原微风':'桥面侧风'} · 向${p.windDirection>0?'右':'左'}`
     else if(p.preview) text=`前方 · ${p.preview.name}`
     else if(p.street) {
-      const scene=streets[sectionAt(p.distance)]
+      const scene=streets[p.area]
       text=scene.name+' · '+(p.onBeat?'亮拍 ×3':scene.hint)
-    } else if(p.signal==='windSoon') text=`${arrow} 侧风将至 · ${p.egg?'暖胃稳步':'逆风稍慢'}`
-    else if(p.signal==='wind') text=`${arrow} ${arrow} 桥面侧风 · 向${p.windDirection>0?'右':'左'}`
+    } else if(p.signal==='metro') text='← 地铁进站 · 小心风压'
+    else if(p.signal==='express') text='高铁通过 · 右侧站台 →'
+    else if(p.signal==='coaster') text='过山车飞越 · 抬头看！'
     else if(p.signal==='ferry') text='轮渡鸣笛 · 右侧江面 →'
     else if(p.signal==='train') text='← 光谷轻轨驶近 · 左侧高架'
     const signal=cue?(cue.ready?'go':''):p.preview?'windSoon':p.onBeat?'beat':p.street??p.signal??''
@@ -206,7 +209,7 @@ export class UI {
     if(hud.dataset.stage!==String(stage)) hud.dataset.stage=stage
     if(hud.dataset.zone!==(p.zone??'')) hud.dataset.zone=p.zone??''
     $('multiplier').classList.toggle('hot',stage>=3)
-    update($('area'),p.zone==='rest'?'桥下补给':events[p.zone]?.name??areas[sectionAt(p.distance)])
+    update($('area'),p.zone==='rest'?passage(p.area):events[p.zone]?.name??areas[p.area])
     update($('objective'),goal(this.records,p))
     const ghost=ghostHint(this.records,p)
     update($('race-info'),`通币 ${p.coins}`+(ghost?' · '+ghost:''))

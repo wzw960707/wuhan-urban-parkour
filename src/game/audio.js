@@ -2,6 +2,12 @@ const bass=[110,130.81,98,146.83]
 const pentatonic=[293.66,329.63,369.99,440,493.88,587.33]
 const plucks=[0,2,4,3,1,3,5,2]
 const bells=[659.25,783.99,880,987.77,1174.66]
+const tempoOffsets=[0,-3,-8,7,3,6,-14,-11,9,-6,-13,12]
+const airy=new Set([2,6,7,9,10])
+const roots=[
+  [55,65.41,49,73.42],[130.81,98,87.31,98],[73.42,110,82.41,98],[98,123.47,110,146.83],
+  [130.81,164.81,146.83,196],[110,146.83,164.81,146.83],[73.42,98,110,82.41],[130.81,174.61,196,146.83]
+]
 const accents=new Set(['dodge','tier','hit','smash','crash','dash','reward','finish'])
 
 // All feedback is synthesized locally on the first user gesture.
@@ -71,15 +77,15 @@ export class AudioFX {
       this.beat=0
     }
     const now=this.ctx.currentTime
-    const bpm=Math.min(154,97+(speed-12)*2.45+stage*4)
+    const bpm=Math.min(166,108+tempoOffsets[area]+(speed-15)*2.12+stage*4)
     this.nextBeat=Math.max(this.nextBeat,now)
     while(this.nextBeat<now+0.08) {
       this.tempo+=(bpm-this.tempo)*0.17
       const tick=this.beat++%64, delay=this.nextBeat-now
       const bar=Math.floor(tick/16), step=tick%16
-      const note=area===2?pentatonic[bar]/4:bass[bar]
+      const note=area>=4?roots[area-4][bar]:area===2?pentatonic[bar]/4:bass[bar]
       const play=(from,to,duration,gain,type,offset=0)=>this.voice(from,to,duration,gain,type,delay+offset,this.music)
-      if(tick%4===0&&(area!==2||tick%8===0)) play(140,42,0.24,area===2?0.48:0.76,'sine')
+      if(tick%4===0&&(!airy.has(area)||tick%8===0)) play(140,42,0.24,airy.has(area)?0.36:0.76,'sine')
       if(area===0) {
         // 江汉路 · walking bass and short, slightly late offbeat chords
         if(step%4===0) play(note,note,0.46,0.39,'triangle')
@@ -104,7 +110,7 @@ export class AudioFX {
           play(pitch*1.012,pitch,0.72,0.34,'triangle')
           play(pitch*2,pitch*2,0.19,0.14,'sine',0.013)
         }
-      } else {
+      } else if(area===3) {
         // 光谷 · syncopated synth pulses and a bright electronic arpeggio
         if(step%4===2) play(note*0.99,note,0.33,0.26,'sawtooth')
         if(step%2===0) {
@@ -112,8 +118,59 @@ export class AudioFX {
           play(pitch,pitch,0.18,0.125,'square')
         }
         if(step%8===4) play(3300,830,0.21,0.37,'noise')
+      } else if(area===4) {
+        if(step%4===0||step===11) play(note*1.06,note,.39,.47,'triangle')
+        if(step%4===2) play(note*2,note,.16,.14,'sawtooth')
+        if(step%8===7) play(1740,170,.26,.24,'noise')
+      } else if(area===5) {
+        if(step%8===0) for(const n of [1,1.5,2,3]) play(note*n*.99,note*n,1.2,.38/n,'triangle')
+        if([3,6,10,14].includes(step)) play(205,58,.24,.43,'sine')
+        if(step===12) play(1920,260,.44,.35,'noise')
+      } else if(area===6) {
+        if(step===0) play(note,note,1.97,.46,'sine')
+        if([0,3,7,10,11].includes(step)) {
+          const pitch=pentatonic[(step+2*bar)%6]
+          play(pitch*1.028,pitch,1.04,.32,'triangle')
+          play(pitch*2,pitch*2,.13,.17,'sine')
+          play(pitch,pitch,.89,.12,'sine',.237)
+        }
+      } else if(area===7) {
+        if(step%8===0) play(note*1.5,note*1.5,1.9,.38,'triangle')
+        if([0,6,9,14].includes(step)) {
+          const pitch=note*[3,4,5,6][(step+bar)%4]
+          play(pitch*.986,pitch,1.38,.31,'sine')
+          play(pitch*2,pitch*2,.5,.075,'sine',.054)
+        }
+      } else if(area===8) {
+        if(step%4===0) play(note*2,note,.27,.46,'triangle')
+        if([2,5,7,10,13].includes(step)) {
+          const pitch=note*[2,3,4,2.5][step%4]
+          play(pitch*.89,pitch,.17,.29,'sine')
+          play(pitch*2,pitch*2,.09,.07,'square')
+        }
+      } else if(area===9) {
+        if(step%8===0) play(note,note,1.45,.37,'triangle')
+        if(step%4===0||step===11) {
+          const pitch=note*[2,3,4,3,5][(bar+step)%5]
+          play(pitch,pitch,1.32,.29,'sine')
+          play(pitch*1.5,pitch*1.5,.56,.12,'triangle',.042)
+        }
+      } else if(area===10) {
+        if(step===0) play(note,note*1.5,2.36,.27,'sine')
+        if(step===1||step===9) {
+          const pitch=note*(step===1?6:8)
+          for(let i=0;i<3;i++) play(pitch,pitch*.993,1.7,.3/(1+i*2),'sine',.31*i)
+          play(2100,530,1.31,.13,'noise')
+        }
+      } else {
+        if(step%4===0) play(note*(step%8?1.5:1),note,.31,.36,'triangle')
+        if(step%4===2) for(const n of [2.5,3]) play(note*n,note*n,.16,.09,'square')
+        if([0,3,6,8,11,14,15].includes(step)) {
+          const pitch=note*[4,3,5,6][(bar+step)%4]
+          play(pitch,pitch,.27,.22,'triangle')
+        }
       }
-      if(area!==2&&tick%2===0) play(5300,3600,0.068,tick%4?0.13:0.06,'noise')
+      if(!airy.has(area)&&tick%2===0) play(5300,3600,0.068,tick%4?0.13:0.06,'noise')
       if(stage>=2&&tick%8===6) play(note*2,note*2,0.23,0.23,'triangle')
       if(stage>=3&&[3,10,13].includes(step)) play(note*4,note*4,0.31,0.16,'sine')
       if(stage>=5&&tick%8===7) play(4100,2150,0.094,0.1,'noise')
@@ -222,6 +279,14 @@ export class AudioFX {
           v(263,254,0.83,0.14,'sawtooth',delay)
         }
         break
+      case 'metro': case 'express': case 'coaster': {
+        const fast=name==='express'
+        v(fast?640:375,fast?310:230,.81,.24,'triangle')
+        v(220,fast?4200:2300,.84,.52,'noise')
+        v(2400,105,1.17,.63,'noise',.55)
+        if(name==='coaster') v(940,380,.78,.22,'sine',.23)
+        break
+      }
       case 'train':
         v(988,988,0.36,0.25);v(740,740,0.41,0.3,'sine',0.18)
         v(1260,380,0.92,0.42,'noise',0.26)

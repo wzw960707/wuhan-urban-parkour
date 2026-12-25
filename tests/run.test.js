@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Run, row, STEP, multi, dashDuration } from '../src/game/run.js'
-import { LANE, SECTION, sectionAt } from '../src/game/route.js'
+import { Run, row, STEP, multi, dashDuration, paceAt, tourLength } from '../src/game/run.js'
+import { LANE, SECTION, sectionAt, areas } from '../src/game/route.js'
 import { swipeDirection } from '../src/game/controls.js'
-import { eventFor, generateSection, levels, restStart } from '../src/game/events.js'
+import { eventFor, generateSection, levels, restStart, eventStart, eventEnd } from '../src/game/events.js'
 
 function seeded(seed) {
   return ()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)
@@ -102,7 +102,7 @@ test('能量上限、热干面充能、豆皮补盾、冲刺破障及持续时�
   assert.ok(p.speed>20)
   advance(run,3.6)
   assert.equal(p.dash,0)
-  assert.ok(p.speed<15)
+  assert.ok(Math.abs(p.speed-paceAt(p.distance-p.speed*STEP))<1e-8)
 })
 
 test('磁铁跨道吸币、连击倍数、双倍牌和超时重置',()=>{
@@ -138,7 +138,7 @@ test('无盾仅变道实跑 5 圈，验证移动载具、提速和地标循环',
   const run=new Run(kind=>events.push(kind),seeded(2026))
   const p=run.p
   let target=0
-  while(p.distance<SECTION*4*5&&!p.dead) {
+  while(p.distance<SECTION*areas.length*5&&!p.dead) {
     p.shield=0
     // Read the end of each coin trail before the magnet starts pulling it.
     const obstacle=run.items.find(o=>!o.pickup&&o.target>target)
@@ -151,9 +151,9 @@ test('无盾仅变道实跑 5 圈，验证移动载具、提速和地标循环',
     run.step()
   }
   assert.equal(p.dead,false,'collision at '+p.distance)
-  assert.ok(p.speed>22)
-  assert.equal(events.filter(e=>e==='enter').length,20)
-  assert.equal(events.filter(e=>e==='soon').length,20)
+  assert.ok(p.speed>27.7)
+  assert.equal(events.filter(e=>e==='enter').length,areas.length*5)
+  assert.equal(events.filter(e=>e==='soon').length,areas.length*5)
   assert.equal(sectionAt(p.distance),0)
 })
 
@@ -208,7 +208,7 @@ test('极限闪避慢动作恰好 36 个固定步，倍率阶段只触发一次'
   advance(run,3.3);assert.equal(multi(p),1)
 })
 
-test('同种子复现、每圈 1~2 次事件、过渡无障碍、高难度增密',()=>{
+test('同种子复现、每四站 1~2 次事件、过渡无障碍、高难度增密',()=>{
   assert.deepEqual(new Run(undefined,{seed:22}).items,new Run(undefined,{seed:22}).items)
   assert.notDeepEqual(new Run(undefined,{seed:22}).items,new Run(undefined,{seed:23}).items)
   const counts=[],types=new Set()
@@ -240,9 +240,9 @@ test('事件无伤给徽章，碰撞只给分，主动沙漏单局一次',()=>{
     assert.equal(p.activeReady,false)
     assert.ok(Math.abs(p.slow-2)<1e-8)
     assert.ok(Math.abs(p.time-0.5)<1e-8)
-    p.distance=95.99;run.step()
+    p.distance=eventStart-0.01;run.step()
     if(hit) p.hits++
-    p.distance=191.99;run.step()
+    p.distance=eventEnd-0.01;run.step()
     assert.equal(p.events,1)
     assert.equal(p.badges,hit?0:1)
     assert.ok(p.score>=250)
@@ -256,7 +256,7 @@ test('限时按真实步数结束，巡礼固定种子和终点，结束后冻�
   assert.ok(timed.p.finished&&timed.p.time<60)
   const tour=new Run(undefined,{mode:'tour',seed:2})
   assert.deepEqual(tour.items,new Run(undefined,{mode:'tour',seed:999}).items)
-  tour.p.distance=959.98;tour.step();tour.step()
-  assert.equal(tour.p.distance,960)
+  tour.p.distance=tourLength-0.02;tour.step();tour.step()
+  assert.equal(tour.p.distance,tourLength)
   assert.equal(tour.p.finished,true)
 })

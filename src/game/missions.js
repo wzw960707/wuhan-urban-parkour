@@ -1,5 +1,5 @@
 import { levels } from './events.js'
-import { SECTION, areas } from './route.js'
+import { SECTION, areas, sectionAt } from './route.js'
 
 export const missions=[
   {period:'day',key:'picked',title:'单局拾取通币',target:80,reward:30,best:true},
@@ -16,7 +16,7 @@ export const missions=[
 export function progress(profile,task,player) {
   const current=profile[task.period][task.key]??0
   if(!player) return current
-  const amount=task.key==='landmarks'?Math.min(4,1+Math.floor(player.distance/SECTION)):Math.floor(player[task.key])
+  const amount=task.key==='landmarks'?Math.min(4,player.route?.length??4,1+Math.floor(player.distance/SECTION)):Math.floor(player[task.key])
   return task.best?Math.max(current,amount):current+amount
 }
 
@@ -37,7 +37,7 @@ export function awardMissions(profile,player,feedback) {
 
 export function goal(profile,player) {
   if(player.mode==='timed') return `限时冲线 · 剩余 ${Math.ceil(60-player.elapsed)}s`
-  if(player.mode==='tour') return `地标巡礼 · 距终点 ${Math.ceil(4*SECTION-player.distance)}m`
+  if(player.mode==='tour') return `地标巡礼 · 距终点 ${Math.ceil(player.finish-player.distance)}m`
   for(const task of missions) {
     if(progress(profile,task)>=task.target) continue
     const remaining=task.target-progress(profile,task,player)
@@ -45,5 +45,5 @@ export function goal(profile,player) {
     if(task.key==='clean'&&player.hits) continue
     return `${task.title} · 还差 ${remaining}${['distance','clean'].includes(task.key)?'m':''} / +${task.reward}`
   }
-  return `再跑 ${Math.ceil(SECTION-player.distance%SECTION)}m · ${areas[(player.section+1)%4]}`
+  return `再跑 ${Math.ceil(SECTION-player.distance%SECTION)}m · ${areas[sectionAt(player.distance+SECTION,player.route)]}`
 }

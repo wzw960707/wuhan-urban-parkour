@@ -41,11 +41,16 @@ export function eventLights(id) {
   return group
 }
 
-export function underpass(k) {
+export function underpass(k,station=false) {
   k.box(0,7.96,-20,18,0.56,40,0x1c273e)
   k.box(0,7.92,0,12.2,1.42,0.55,0x183c54)
-  k.panel(0,7.92,0.29,5.2,1.28,label('桥下补给','#0b3646','#97fff1'))
+  k.panel(0,7.92,0.29,5.2,1.28,label(station?'车站通道':'桥下补给','#0b3646','#97fff1'))
   for(const side of [-1,1]) {
+    if(station) for(let j=0;j<8;j++) {
+      k.box(side*5.12,3.11,-j*5-2.5,.1,4.4,4.67,0x4a6792,light)
+      k.box(side*5.03,1.48,-j*5-2.5,.12,.22,4.76,0xffc855,light)
+      k.panel(side*5.01,4.82,-j*5-2.5,3.68,.82,label('出口  ↑  EXIT','#0a5549','#efffff'),0xffffff,-side*PI/2)
+    }
     k.box(side*5.53,3.74,-20,0.68,7.48,40,0x203650)
     k.box(side*5.13,1.01,-20,0.12,0.07,40,0x54fcfd,light)
     k.box(side*5.13,0.44,-20,0.12,0.48,40,0x131f36)

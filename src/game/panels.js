@@ -1,3 +1,4 @@
+import { themes, routeFor, areas, SECTION } from './route.js'
 import { catalog, groups, priceFor } from './shop.js'
 import { levels, modes } from './events.js'
 import { missions, progress } from './missions.js'
@@ -32,8 +33,14 @@ export function shopPanel(profile,category) {
 
 export function modePanel(profile,seed) {
   let html=tabs('game',modes,profile.game)
+  const route=routeFor(profile.theme,profile.startArea)
+  html+='<div class="route-picker"><b>路线合集</b><div class="collections">'+
+    Object.entries(themes).map(([id,theme])=>chip('theme',id,theme.name,id===profile.theme)).join('')+
+    '</div><b>起点路段</b><div class="stops">'+areas.map((name,id)=>
+      chip('startArea',id,`<i>${String(id+1).padStart(2,'0')}</i>${name.split(' · ')[0]}`,id===route[0])).join('')+
+    `</div><p class="recap">${route.length} 站 · 每圈 ${route.length*SECTION} m　下一站　${areas[route[1]]}</p></div>`
   if(profile.game==='timed') return html+`<p class="hint">60 秒内尽量跑远、吃币、冲分。每天一次，开跑消耗，复活不重置计时。${profile.day.timed?'今日已挑战，明日再来！':'今日可挑战'}</p>`
-  if(profile.game==='tour') return html+`<p class="hint">固定路线 960m · 江汉路 → 长江大桥 → 黄鹤楼 → 光谷广场。${profile.tourWon?'首通奖励已领取':'首通奖励 200 通币'}</p>`
+  if(profile.game==='tour') return html+`<p class="hint">从所选起点跑完一圈，固定种子 · 终点前经过${areas[route.at(-1)]}。${profile.tourWon?'首通奖励已领取':'首通奖励 200 通币'}</p>`
   for(const [id,level] of Object.entries(levels)) {
     const locked=profile.all.distance<level.unlock
     html+=row(level.name,`密度 ×${level.density} · 币值 ×${level.value}`,chip('level',id,locked?`${level.unlock}m 解锁`:id===profile.level?'已选':'选择',profile.level===id,locked))

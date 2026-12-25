@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Run, STEP, approaching } from '../src/game/run.js'
+import { Run, STEP, approaching, paceAt } from '../src/game/run.js'
 import { dishes, meals, toys } from '../src/game/market.js'
-import { generateSection, levels } from '../src/game/events.js'
+import { generateSection, levels, restStart } from '../src/game/events.js'
 import { steeringRate, streets } from '../src/game/environment.js'
 import { SECTION } from '../src/game/route.js'
 
@@ -23,7 +23,7 @@ test('每种难度和随机事件均生成七味、四道具，保留安全道�
   for(const level of Object.keys(levels)) for(let seed=0;seed<32;seed++) {
     const seen=new Set()
     let prev=0
-    for(let start=0;start<960;start+=SECTION) {
+    for(let start=0;start<4*SECTION;start+=SECTION) {
       const {safe,objects}=generateSection(start,prev,seed,level,!!(seed%2))
       prev=safe
       const pickups=objects.filter(o=>o.pickup)
@@ -34,7 +34,7 @@ test('每种难度和随机事件均生成七味、四道具，保留安全道�
         const marker=pickups.find(o=>o.z===hazard.target)
         assert.ok(marker&&marker.lane!==hazard.lane)
       }
-      assert.equal(objects.filter(o=>o.z>=start+200&&o.kind==='coin').length,60)
+      assert.equal(objects.filter(o=>o.z>=start+restStart&&o.kind==='coin').length,60)
     }
     for(const id of [...toys,...Object.keys(dishes)]) assert.ok(seen.has(id),id)
   }
@@ -99,7 +99,7 @@ test('蛋酒免疫风阻湿滑和撞击拖速，仍扣盾，麻辣三连与藕�
   assert.equal(p.egg,0)
 })
 
-test('四站两阶段预警各一次，场景只影响可控奖励或轻度阻尼，无盾穿过',()=>{
+test('十二站两阶段预警各一次，场景只影响可控奖励或轻度阻尼，无盾穿过',()=>{
   for(const [i,scene] of streets.entries()) {
     const {p,run,events}=practice()
     p.distance=i*SECTION+scene.start-40;p.shield=0
@@ -129,7 +129,7 @@ test('四站两阶段预警各一次，场景只影响可控奖励或轻度阻�
   }
 })
 
-test('加速带只触地生效，里程分三倍，冲刺叠加不突破原速度上限',()=>{
+test('加速带只触地生效，里程分三倍，冲刺叠加只采用冲刺增量',()=>{
   const {run,p}=practice()
   run.items.push({...coin(0.1),kind:'boost'})
   run.step()
@@ -138,7 +138,7 @@ test('加速带只触地生效，里程分三倍，冲刺叠加不突破原速�
   advance(run,0.3)
   assert.ok(p.speed>=16&&Math.abs(p.score-old-3*(p.distance-d))<1e-6)
   p.energy=100;run.input('dash');run.step()
-  assert.ok(p.speed<22)
+  assert.ok(Math.abs(p.speed-paceAt(p.distance-p.speed*STEP)-9.4)<1e-8)
   const other=practice()
   other.run.input('jump');advance(other.run,0.2)
   other.run.items.push({...coin(other.p.distance),kind:'boost'})
@@ -182,7 +182,7 @@ test('巡礼只跟安全道能集齐全食单和四套餐，实际触发全部�
   const run=new Run(kind=>events.push(kind),{mode:'tour'})
   const p=run.p
   let last=0
-  for(let tick=0;tick<120*100&&!p.finished&&!p.dead;tick++) {
+  for(let tick=0;tick<120*150&&!p.finished&&!p.dead;tick++) {
     const obstacle=run.items.find(o=>!o.pickup&&o.target>last)
     if(obstacle&&obstacle.target-p.distance<13) {
       last=obstacle.target
@@ -194,5 +194,5 @@ test('巡礼只跟安全道能集齐全食单和四套餐，实际触发全部�
   }
   assert.ok(p.finished&&!p.hits)
   for(const id of [...Object.keys(dishes),...toys,'wave']) assert.ok(events.includes(id),id)
-  assert.equal(p.meals,4)
+  assert.equal(p.meals,12)
 })

@@ -1,7 +1,7 @@
 import { colors } from './market.js'
 import { Vector3 } from 'three'
-import { LANE } from './route.js'
-import { evadeDirection } from './run.js'
+import { LANE, indoors } from './route.js'
+import { evadeDirection, speedRatio } from './run.js'
 
 const height={bus:3.56,taxi:2.29,bikes:1.26,barrier:1.58,low:3.34}
 const rotation={left:-Math.PI/2,right:Math.PI/2,jump:0,slide:Math.PI}
@@ -11,7 +11,7 @@ export function trailColor(p) {
   if(p.dash) return p.dash>p.gear.duration-0.45?'#fff8c1':p.dash>0.8?'#ffc332':'#ff6738'
   if(p.flight||p.boost||p.duck||p.mini) return colors[p.flight?'kite':p.boost?'boost':p.duck?'duck':'mini']
   if(p.focus||p.plum) return '#b1fff9'
-  if(p.speed>=21) return '#ff96dc'
+  if(p.speed>=22) return '#ff96dc'
   if(p.speed>=17||p.gear.board==='wave') return '#4af6ff'
   return p.gear.board==='crane'?'#ffcd47':'#f5dfbe'
 }
@@ -110,7 +110,7 @@ export class Effects {
   wake(p,runner,camera,pace,color) {
     const c=this.ctx, w=innerWidth,h=innerHeight
     const riding=p.gear.board!=='shoes'
-    const step=Math.floor((riding?p.time*15:runner.phase)/Math.PI)
+    const step=Math.floor((riding?p.distance*.83:runner.phase)/Math.PI)
     const contact=this.footfall!==step&&!p.y&&!p.slide
     this.footfall=step
     if(p.flip) return
@@ -133,8 +133,8 @@ export class Effects {
           this.particles.push(spark)
         }
       }
-      if(!p.dash&&!p.boost&&!p.duck&&!p.flight&&!p.focus&&!riding&&pace<0.42) continue
-      const length=h*(p.dash?0.22:p.focus?0.12:0.032+pace*0.072)
+      if(!p.dash&&!p.boost&&!p.duck&&!p.flight&&!p.focus&&!riding&&pace<0.31) continue
+      const length=h*(p.dash?0.22:p.focus?0.12:0.038+pace*0.085)
       c.fillStyle=color
       c.globalAlpha=p.dash||p.boost||p.duck||p.flight?0.7:riding?0.47:pace*0.44
       c.beginPath();c.moveTo(x-3,y);c.lineTo(x+3,y)
@@ -159,7 +159,7 @@ export class Effects {
   draw(p,time,dt,mode,menu,camera,danger,items,runner) {
     const w=innerWidth,h=innerHeight,c=this.ctx
     c.clearRect(0,0,w,h)
-    if(mode===1) {
+    if(mode===1&&(menu||!indoors(p.area)&&p.zone!=='rest')) {
       c.strokeStyle='#9ad4ff58';c.lineWidth=1
       c.beginPath()
       for(const drop of this.rain) {
@@ -185,7 +185,7 @@ export class Effects {
       c.fillStyle=p.focus||p.plum?this.focusGlow:p.slow?this.slowGlow:this.dashGlow
       c.fillRect(0,0,w,h)
     }
-    const pace=Math.min(1,Math.max(0,(p.speed-12)/11)), color=trailColor(p)
+    const pace=speedRatio(p.speed), color=trailColor(p)
     this.wake(p,runner,camera,pace,color)
     if(p.glow>0) {
       const center=this.point.set(p.x,p.y+1,0).project(camera)
@@ -203,7 +203,7 @@ export class Effects {
     }
     this.rings.length=remaining
     c.globalAlpha=1
-    const pressure=p.dash?1:p.boost||p.flight?0.86:p.slide?0.77:Math.max(0,pace-0.22)*0.67
+    const pressure=p.dash?1:p.boost||p.flight?0.86:p.slide?0.77:0.13+pace*0.54
     if(pressure>0) {
       c.globalAlpha=pressure*0.6
       for(let i=0;i<this.streaks.length*pressure;i++) {

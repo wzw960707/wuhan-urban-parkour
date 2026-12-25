@@ -4,7 +4,6 @@ import { Run, STEP, tier, approaching, tutorialCue } from './game/run.js'
 import { Meta } from './game/meta.js'
 import { loadout } from './game/shop.js'
 import { levels } from './game/events.js'
-import { sectionAt } from './game/route.js'
 import { keyMap, swipeDirection, WheelGesture } from './game/controls.js'
 import { Props } from './game/models.js'
 import { AudioFX } from './game/audio.js'
@@ -87,6 +86,9 @@ function action(name,value) {
       dirty=true
       ui.set('shop')
     }
+  } else if(name==='theme'||name==='startArea') {
+    meta.selectRoute(name,value)
+    ui.set('modes')
   } else if(['game','level','risk'].includes(name)) {
     if(name==='level'&&levels[value].unlock>profile.all.distance) return
     profile[name]=name==='risk'?!profile.risk:value
@@ -212,7 +214,7 @@ function frame(now) {
         if(run.p.revived) settle()
         else { meta.refresh();ui.set('revive',run.p) }
       }
-    } else audio.rhythm(run.p.speed,tier(run.p),sectionAt(run.p.distance))
+    } else audio.rhythm(run.p.speed,tier(run.p),run.p.area)
     ui.refresh(run.p,dt)
   }
   if(animating||ticking||dirty) {
