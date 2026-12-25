@@ -1,3 +1,9 @@
+export const keyMap={
+  ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',
+  ArrowUp:'jump',KeyW:'jump',Space:'jump',ArrowDown:'slide',KeyS:'slide',
+  ShiftLeft:'slide',ShiftRight:'slide',KeyE:'dash',KeyF:'active'
+}
+
 export const controls={
   keyboard:{turn:0.14,steer:14,slide:0.25},
   touch:{turn:0.12,steer:17,slide:0.32,horizontal:0.08,vertical:0.06}

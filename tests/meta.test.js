@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Meta, ghostHint, revivePrice } from '../src/game/meta.js'
 import { Run } from '../src/game/run.js'
 import { loadout } from '../src/game/shop.js'
+import { rankPanel } from '../src/game/panels.js'
 
 const date=(day=1,hour=9)=>new Date(2026,5,day,hour)
 function local() {
@@ -92,4 +93,54 @@ test('限时每日一次，周末双倍，困难币值保留半币累积',()=>{
   run.collect({kind:'coin'});assert.equal(run.p.coins,2)
   run.reset({level:'hard'});run.collect({kind:'coin'});run.collect({kind:'coin'})
   assert.equal(run.p.coins,3)
+})
+
+test('总榜与周榜的 NPC 靶子只读显示，周一重置也不写入成绩或玩家存档',()=>{
+  const storage=local(), key='wuhan-parkour-v2', meta=new Meta(storage,date())
+  function check(board) {
+    const before=storage.getItem(key)
+    const html=rankPanel(meta.data,board)
+    assert.equal(html.match(/NPC 靶子/g).length,4)
+    for(const name of ['光谷加班王','轮渡老司机','汉口飞毛腿','蛇山夜跑侠']) assert.ok(html.includes(name))
+    assert.equal(storage.getItem(key),before)
+    assert.equal(JSON.stringify(meta.data),before)
+    assert.doesNotMatch(before,/NPC|汉口飞毛腿|光谷加班王|轮渡老司机|蛇山夜跑侠/)
+    return html
+  }
+  for(const board of ['top','weekly']) assert.match(check(board),/尚无个人记录/)
+  assert.equal(meta.data.score,0)
+  assert.equal(meta.data.distance,0)
+  for(let i=0;i<12;i++) {
+    const run=new Run(undefined,meta.begin(date()))
+    Object.assign(run.p,{score:20+i,distance:1000+i})
+    const result=meta.settle(run.p,date())
+    assert.equal(result.best,true)
+  }
+  for(const board of ['top','weekly']) {
+    assert.equal(meta.data[board].length,10)
+    assert.match(check(board),/差 489 m/)
+  }
+  meta.refresh(date(8))
+  assert.match(check('weekly'),/尚无个人记录/)
+  assert.match(check('top'),/已追上/)
+  const saved=new Meta(storage,date(8)).data
+  assert.equal(saved.score,31)
+  assert.equal(saved.distance,1011)
+  assert.equal(saved.weekly.length,0)
+  assert.equal(saved.top.length,10)
+})
+
+test('首局引导只在实际开跑时启用，成功动作、重载和旧版 v2 进度正确隔离',()=>{
+  const storage=local(),meta=new Meta(storage,date())
+  const run=new Run(kind=>meta.learn(kind),meta.begin(date()))
+  assert.equal(run.p.tutorial,true)
+  run.input('jump');run.input('slide');run.input('left')
+  const next=new Meta(storage,date())
+  assert.deepEqual(next.data.tutorial,{turn:true,jump:true,slide:true,started:true})
+  assert.equal(next.begin(date()).tutorial,false)
+  storage.setItem('wuhan-parkour-v2',JSON.stringify({score:125,top:[],tutorial:{turn:true}}))
+  const prior=new Meta(storage,date())
+  assert.equal(prior.begin(date()).tutorial,false)
+  assert.equal(prior.data.score,125)
+  assert.equal(prior.data.tutorial.turn,true)
 })

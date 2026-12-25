@@ -1,3 +1,4 @@
+import { colors } from './market.js'
 import { Vector3 } from 'three'
 import { LANE } from './route.js'
 import { evadeDirection } from './run.js'
@@ -5,6 +6,15 @@ import { evadeDirection } from './run.js'
 const height={bus:3.56,taxi:2.29,bikes:1.26,barrier:1.58,low:3.34}
 const rotation={left:-Math.PI/2,right:Math.PI/2,jump:0,slide:Math.PI}
 const lights={rain:'#ffdc63',carnival:'#ff8663',narrow:'#d095ff',rest:'#69ffec'}
+
+export function trailColor(p) {
+  if(p.dash) return p.dash>p.gear.duration-0.45?'#fff8c1':p.dash>0.8?'#ffc332':'#ff6738'
+  if(p.flight||p.boost||p.duck||p.mini) return colors[p.flight?'kite':p.boost?'boost':p.duck?'duck':'mini']
+  if(p.focus||p.plum) return '#b1fff9'
+  if(p.speed>=21) return '#ff96dc'
+  if(p.speed>=17||p.gear.board==='wave') return '#4af6ff'
+  return p.gear.board==='crane'?'#ffcd47':'#f5dfbe'
+}
 
 function edge(ctx,w,h,color) {
   const gradient=ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,Math.max(w,h)*0.59)
@@ -35,6 +45,7 @@ export class Effects {
   }
   clear() {
     this.flash=0
+    this.footfall=-1
     this.pool.push(...this.particles)
     this.particles.length=0
     this.rings.length=0
@@ -42,11 +53,12 @@ export class Effects {
   burst(kind,player,camera) {
     const crash=['hit','crash','smash'].includes(kind)
     const coin=kind==='coin'
-    if(['doubleJump','slide','drop','bomb','revive'].includes(kind)) {
+    if(['doubleJump','slide','drop','bomb','revive','boost','surf','meal','mini'].includes(kind)) {
       const foot=this.point.set(player.x,player.y+0.12,0).project(camera)
       this.rings.push({left:(foot.x+1)*innerWidth/2,top:(1-foot.y)*innerHeight/2,life:1,bomb:kind==='bomb'})
     }
-    if(!crash&&!coin&&!['bowl','dash','magnet','double','land','tier','doubleJump','dodge'].includes(kind)) return
+    const tint=colors[kind]
+    if(!crash&&!coin&&!tint&&!['bowl','doupi','plum','dash','magnet','double','land','tier','doubleJump','dodge'].includes(kind)) return
     if(crash) this.flash=kind==='hit'?0.18:0.32
     const v=this.point.set(player.x,player.y+(kind==='land'?0:1.07),0).project(camera)
     for(let i=0;i<(crash?41:coin?5:16);i++) {
@@ -58,7 +70,8 @@ export class Effects {
       o.vy=Math.sin(a)*f-116
       o.t=0.24+Math.random()*(crash?0.51:0.18)
       o.radius=1.4+Math.random()*(crash?6:3)
-      o.col=kind==='land'?'#efdabe':kind==='hit'||kind==='dodge'?(i%2?'#a7ffff':'#46beff'):
+      o.col=tint?(i%3?tint:'#fffbd8'):kind==='land'?trailColor(player):kind==='doupi'?(i%2?'#80ffad':'#ffdd67'):
+        kind==='plum'?(i%2?'#a7ffff':'#ff6595'):kind==='hit'||kind==='dodge'?(i%2?'#a7ffff':'#46beff'):
         i%2?'#ffab19':crash?'#ff5425':'#fff997'
       this.particles.push(o)
     }
@@ -94,7 +107,56 @@ export class Effects {
     c.stroke()
     c.restore()
   }
-  draw(p,time,dt,mode,menu,camera,danger,items) {
+  wake(p,runner,camera,pace,color) {
+    const c=this.ctx, w=innerWidth,h=innerHeight
+    const riding=p.gear.board!=='shoes'
+    const step=Math.floor((riding?p.time*15:runner.phase)/Math.PI)
+    const contact=this.footfall!==step&&!p.y&&!p.slide
+    this.footfall=step
+    if(p.flip) return
+    for(let i=0;i<2;i++) {
+      const side=i*2-1
+      const foot=this.point
+      if(riding) foot.set(p.x+side*0.19,p.y+0.14,0.64)
+      else foot.set(0,-0.09,0.12).applyMatrix4(runner.legs[i].ankle.matrixWorld)
+      foot.project(camera)
+      const x=(foot.x+1)*w/2, y=(1-foot.y)*h/2
+      if(contact&&(riding||step%2===i)) {
+        for(let j=0;j<2+Math.floor(3*pace)+(p.dash?3:0);j++) {
+          const spark=this.pool.pop()??{}
+          spark.x=x;spark.y=y
+          spark.vx=(Math.random()-0.5)*105+side*29
+          spark.vy=Math.random()*58-45+pace*35
+          spark.t=0.13+Math.random()*0.12
+          spark.radius=1+Math.random()*1.6+pace
+          spark.col=color
+          this.particles.push(spark)
+        }
+      }
+      if(!p.dash&&!p.boost&&!p.duck&&!p.flight&&!p.focus&&!riding&&pace<0.42) continue
+      const length=h*(p.dash?0.22:p.focus?0.12:0.032+pace*0.072)
+      c.fillStyle=color
+      c.globalAlpha=p.dash||p.boost||p.duck||p.flight?0.7:riding?0.47:pace*0.44
+      c.beginPath();c.moveTo(x-3,y);c.lineTo(x+3,y)
+      c.lineTo(x+(x-w/2)*length/h+side*length*0.17,y+length);c.fill()
+    }
+    c.globalAlpha=1
+  }
+  crosswind(time,direction) {
+    const c=this.ctx, w=innerWidth, h=innerHeight
+    c.strokeStyle='#d7ffff'
+    for(let i=0;i<45;i++) {
+      const s=this.rain[i]
+      const phase=(s.x+time*(0.4+s.speed*0.36))%1
+      const x=(direction>0?phase:1-phase)*w, y=(0.21+s.y*0.63)*h+7*Math.sin(phase*9+s.x)
+      const dx=direction*(16+46*s.speed)
+      c.globalAlpha=0.055+2.1*(phase-0.5)**2
+      c.lineWidth=0.7+s.speed
+      c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+dx/2,y-3,x+dx,y-2);c.stroke()
+    }
+    c.globalAlpha=1
+  }
+  draw(p,time,dt,mode,menu,camera,danger,items,runner) {
     const w=innerWidth,h=innerHeight,c=this.ctx
     c.clearRect(0,0,w,h)
     if(mode===1) {
@@ -118,22 +180,13 @@ export class Effects {
       }
       c.globalAlpha=1
     }
-    if(p.focus||p.slow||p.dash) {
-      c.fillStyle=p.focus?this.focusGlow:p.slow?this.slowGlow:this.dashGlow
+    if(p.signal==='wind') this.crosswind(time,p.windDirection)
+    if(p.focus||p.plum||p.slow||p.dash) {
+      c.fillStyle=p.focus||p.plum?this.focusGlow:p.slow?this.slowGlow:this.dashGlow
       c.fillRect(0,0,w,h)
     }
-    if(!p.flip&&(p.dash||p.focus||p.gear.board!=='shoes')) {
-      c.fillStyle=p.focus?'#9bffff':p.gear.board==='wave'?'#4af6ff':'#ffcd47'
-      for(let side=-1;side<=1;side+=2) {
-        const foot=this.point.set(p.x+side*0.25,p.y+0.13,0.83).project(camera)
-        const x=(foot.x+1)*w/2,y=(1-foot.y)*h/2
-        const length=h*(p.dash?0.21:p.focus?0.12:0.058)
-        c.globalAlpha=p.dash?0.66:0.44
-        c.beginPath();c.moveTo(x-3,y);c.lineTo(x+3,y)
-        c.lineTo(x+(x-w/2)*length/h+side*length*0.17,y+length);c.fill()
-      }
-      c.globalAlpha=1
-    }
+    const pace=Math.min(1,Math.max(0,(p.speed-12)/11)), color=trailColor(p)
+    this.wake(p,runner,camera,pace,color)
     if(p.glow>0) {
       const center=this.point.set(p.x,p.y+1,0).project(camera)
       const left=(center.x+1)*w/2, top=(1-center.y)*h/2
@@ -150,13 +203,17 @@ export class Effects {
     }
     this.rings.length=remaining
     c.globalAlpha=1
-    if(p.dash>0||p.slide) {
-      for(const s of this.streaks) {
+    const pressure=p.dash?1:p.boost||p.flight?0.86:p.slide?0.77:Math.max(0,pace-0.22)*0.67
+    if(pressure>0) {
+      c.globalAlpha=pressure*0.6
+      for(let i=0;i<this.streaks.length*pressure;i++) {
+        const s=this.streaks[i]
         const x=Math.cos(s.angle)*w,y=Math.sin(s.angle)*h
-        const r=0.21+((time*1.55+s.phase)%1)*0.47
-        c.beginPath();c.moveTo(w/2+x*r,h*0.43+y*r);c.lineTo(w/2+x*(r+s.size),h*0.43+y*(r+s.size))
-        c.lineWidth=s.size*9;c.strokeStyle=s.phase>0.56?'#ffcb619d':'#fff9d17a';c.stroke()
+        const r=0.34+((time*(0.68+pressure)+s.phase)%1)*0.35, end=r+s.size*pressure
+        c.beginPath();c.moveTo(w/2+x*r,h*0.43+y*r);c.lineTo(w/2+x*end,h*0.43+y*end)
+        c.lineWidth=s.size*9;c.strokeStyle=s.phase>0.56?color:'#fff9d1';c.stroke()
       }
+      c.globalAlpha=1
     }
     if(this.flash>0) {
       this.flash=Math.max(0,this.flash-dt*2)

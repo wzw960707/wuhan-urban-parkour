@@ -80,10 +80,14 @@ test('护盾、碰撞保护、失败与重开',()=>{
   assert.ok(run.items.length>5)
 })
 
-test('能量上限、热干面补盾、冲刺破障及持续时间',()=>{
+test('能量上限、热干面充能、豆皮补盾、冲刺破障及持续时间',()=>{
   const {run,p,events}=isolated()
   p.energy=59;p.shield=0
   run.collect({kind:'bowl'})
+  assert.equal(p.energy,99)
+  assert.equal(p.shield,0)
+  run.collect({kind:'doupi'})
+  assert.equal(p.energy,99)
   assert.equal(p.shield,1)
   run.input('dash');assert.equal(p.dash,0)
   run.collect({kind:'coin'})

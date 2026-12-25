@@ -214,7 +214,10 @@ export class Sky {
     this.mode=id
     this.birds.visible = id!==1
   }
-  update(t,zone) {
+  update(t,zone,mist=false,dt=0) {
+    const density=weather[this.mode].density
+    const fog=this.scene.fog
+    fog.density+=((mist?0.022:density)-fog.density)*(1-Math.exp(-dt*6))
     const hue=zone==='rain'?0xffc344:zone==='narrow'?0xac76ff:zone==='carnival'?0xff654a:zone==='rest'?0x43f6ee:null
     this.rim.color.set(hue??(this.mode===1?0xff91cc:0xffdec6))
     this.rim.intensity=hue?1.16+Math.sin(t*5)*0.15:0.54

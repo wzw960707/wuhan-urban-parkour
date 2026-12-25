@@ -127,7 +127,18 @@ export function river() {
   const k = new Kit()
   k.box(0,0,0,22,1.35,5,0x22253b)
   k.box(0,0.75,0,21.3,0.27,5,0xb6412a)
-  for(let i=0;i<6;i++) k.box(-8.5+i*2.53,1.5,0,2.38,1.33,4,i%2?0x425571:0xab6348)
+  // Two passenger decks with lit windows, lifebuoys and a small funnel.
+  for(let i=0;i<2;i++) {
+    const y=1.62+i*1.52
+    k.box(-1.74,y,0,15.11-i*2,1.45,4,cream)
+    k.box(-1.74,y+0.74,0,15.61-i*2,0.17,4.36,0x226393)
+    for(let j=i;j<12-i;j++) {
+      k.box(-8.45+j*1.22,y+0.15,2.025,0.89,0.62,0.09,j%3?warm:0x6ad5eb,light)
+    }
+  }
+  for(const x of [-7,3]) k.ring(x,2.36,2.23,0.4,0.11,0xff572a,light)
+  k.tube(-3,4.53,0,0.68,0.81,1.36,0xc33b26)
+  k.tube(-3,5.16,0,0.7,0.7,0.22,steel)
   k.box(7.69,2,0,3.43,3.19,4.3,cream)
   k.box(8.6,4,0,1.14,1.69,1.1,steel)
   for(let i=0;i<5;i++) k.box(6.49+i*0.57,2.96,2.16,0.42,0.55,0.09,warm,light)

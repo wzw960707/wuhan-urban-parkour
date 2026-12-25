@@ -1,6 +1,8 @@
 import { LANE, SECTION, areas, sectionAt, mod } from './route.js'
 import { eventFor, generateSection, levels, tourSeed, updateZone } from './events.js'
 import { controls } from './controls.js'
+import { steeringRate, updateEnvironment, updateStreet } from './environment.js'
+import { dishes, eat, coinBurst, useToy } from './market.js'
 import { defaultGear, loadout } from './shop.js'
 
 export { lengths, row } from './events.js'
@@ -14,8 +16,8 @@ const clamp=(value,min,max)=>Math.max(min,Math.min(max,value))
 const lerp=(from,to,ratio)=>from+(to-from)*ratio
 const decay=(value,dt)=>value<=dt+1e-9?0:value-dt
 const gravity=speed=>Math.abs(speed)<1.8?17:27
-const durations=['magnet','double','flip','slide','grace','drag','dash']
-const realtime=['focus','slow','turn','glow']
+const durations=['magnet','double','flip','slide','grace','drag','dash','sesame','egg','duck','soup','boost','mini','wave']
+const realtime=['focus','slow','plum','turn','glow']
 const heights={barrier:1.11,bikes:0.96,taxi:1.83,bus:Infinity}
 
 function landingSoon(player) {
@@ -41,7 +43,10 @@ export class Run {
     const level=mode==='endless'?(options.level??'normal'):'normal'
     const risk=mode==='endless'&&!!options.risk
     this.p={x:0,y:0,lane:0,vy:0,jumps:0,land:0,flip:0,slide:0,grace:0,dash:0,
-      turn:0,queuedTurn:null,steer:controls.keyboard.steer,buffer:0,drag:0,slow:0,focus:0,scale:1,glow:0,
+      turn:0,queuedTurn:null,steer:controls.keyboard.steer,buffer:0,drag:0,slow:0,plum:0,focus:0,scale:1,glow:0,
+      breakfast:{bowl:0,doupi:0,plum:0},signal:null,windDirection:0,tutorial:!!options.tutorial,
+      street:null,preview:null,beat:-1,onBeat:false,meals:0,lastDish:null,lastBite:-Infinity,
+      egg:0,sesame:0,bounces:0,duck:0,soup:0,boost:0,mini:0,gong:false,wave:0,flight:0,
       magnet:0,double:0,energy:gear.energy,shield:gear.shield+gear.extra,streak:0,comboTime:0,
       coins:0,picked:0,magnetCoins:0,coinValue:0,dodges:0,peak:1,hits:0,clean:0,events:0,badges:0,
       gear,activeReady:true,mode,level,risk,weekend,seed,section:0,event:eventFor(seed,0),zone:null,
@@ -78,7 +83,7 @@ export class Run {
       player.turn=tuning.turn
       player.steer=tuning.steer
       this.emit('turn')
-    } else if(key==='jump') {
+    } else if(key==='jump'&&!player.flight) {
       if(player.jumps&&landingSoon(player)) player.buffer=0.1
       else if(player.jumps<2) {
         player.jumps++
@@ -88,10 +93,22 @@ export class Run {
         this.emit(player.jumps===1?'jump':'doubleJump')
       }
     } else if(key==='slide'&&player.slide<tuning.slide) {
+      if(player.flight) {
+        player.flight=0
+        player.jumps=1
+      }
+      if(player.gong) {
+        player.gong=false
+        player.wave=0.5
+        const count=this.clearAhead(32)
+        if(count) this.bonus(60*count,count)
+        this.emit('wave',`锣震江城 · 清障 ${count} 个`)
+      }
       player.slide=player.gear.slide
       player.flip=player.buffer=0
-      if(player.y>0) player.vy=-22
-      this.emit(player.y>0?'drop':'slide')
+      // A down swipe can arrive in the same physics tick as take-off.
+      if(player.jumps) player.vy=-22
+      this.emit(player.jumps?'drop':'slide')
     } else if(key==='dash') {
       if(player.dash) {
         player.energy=Math.min(100,player.energy+Math.round(100*player.dash/player.gear.duration))
@@ -100,7 +117,7 @@ export class Run {
       } else if(player.energy>=100) {
         player.energy=0
         player.dash=player.gear.duration
-        this.emit('dash','冲刺 · 通币翻倍 · 再按取消')
+        this.emit('dash','冲刺 · 吸币翻倍 · 再按取消')
       } else this.emit('energy','收集通币和热干面蓄能')
     } else if(key==='active'&&player.activeReady) {
       player.activeReady=false
@@ -108,17 +125,21 @@ export class Run {
         player.slow=player.gear.slow
         this.emit('slow',`时间减速 · ${player.slow}s`)
       } else {
-        let count=0
-        for(const item of this.items) {
-          const ahead=(item.z??item.target)-player.distance
-          if(!item.pickup&&!item.gone&&ahead>=-item.length&&ahead<=player.gear.radius) {
-            item.gone=true
-            count++
-          }
-        }
+        const count=this.clearAhead(player.gear.radius)
         this.emit('bomb',`脉冲清障 · ${count} 个`)
       }
     }
+  }
+  clearAhead(radius) {
+    let count=0
+    for(const item of this.items) {
+      const ahead=(item.z??item.target)-this.p.distance
+      if(!item.pickup&&!item.gone&&ahead>=-item.length&&ahead<=radius) {
+        item.gone=true
+        count++
+      }
+    }
+    return count
   }
   revive() {
     const player=this.p
@@ -150,36 +171,44 @@ export class Run {
     player.score+=amount
     return amount
   }
-  collect(item) {
+  charge(percent) {
     const player=this.p, old=player.energy
+    player.energy=Math.min(100,old+percent)
+    if(old<100&&player.energy===100&&!player.dash) this.emit('ready','能量已满 · 可冲刺')
+    return player.energy-old
+  }
+  collect(item) {
+    const player=this.p
+    if(item.gone) return
     item.gone=true
     if(item.kind==='coin') {
       player.picked++
       if(item.pulled) player.magnetCoins++
       player.coinValue+=levels[player.level].value*(player.dash?2:1)*(player.weekend?2:1)
       player.coins=Math.floor(player.coinValue)
-      player.energy+=2
-      this.bonus(10)
+      this.charge(2)
+      this.bonus(player.onBeat?30:10,player.duck?3:1)
       this.emit('coin')
     } else {
       this.bonus(30)
-      if(item.kind==='bowl') {
-        player.energy+=40
-        player.shield=Math.max(player.shield,player.gear.shield)
-        this.emit('bowl','热干面 +40% · 护盾恢复')
-      } else if(item.kind==='magnet') {
-        player.magnet=player.gear.magnet
+      if(Object.hasOwn(dishes,item.kind)) eat(this,item.kind)
+      else if(item.kind==='magnet') {
+        player.magnet=Math.max(player.magnet,player.gear.magnet)
         this.emit('magnet',`磁铁吸附 · ${player.magnet}s`)
-      } else {
-        player.double=player.gear.double
+      } else if(item.kind==='double') {
+        player.double=Math.max(player.double,player.gear.double)
         this.emit('double',`双倍积分 · ${player.double}s`)
-      }
+      } else useToy(this,item.kind)
     }
-    player.energy=Math.min(100,player.energy)
-    if(old<100&&player.energy===100&&!player.dash) this.emit('ready','能量已满 · 可冲刺')
   }
   collision(item,dz,dx) {
     const player=this.p, overlap=item.length+0.27
+    // Finishing a flight or growing back inside a vehicle must never hit.
+    if(item.cleared) return
+    if(Math.abs(dz)<=overlap&&(player.flight||(player.mini&&item.kind==='low'))) {
+      item.cleared=true
+      return
+    }
     const side=dx-(item.kind==='bus'?1.36:1.26)
     const clearance=item.kind==='low'?(player.slide>0&&player.y<0.11?0.19:-1):player.y-heights[item.kind]
     const gap=Math.max(side,clearance)
@@ -188,13 +217,13 @@ export class Run {
       if(gap>0) return
       item.gone=true
       if(player.dash) {
-        player.drag=0.32
-        this.emit('smash','破障减速 +'+this.bonus(60))
+        player.drag=player.egg?0:0.32
+        this.emit('smash',(player.egg?'暖胃破障 +':'破障减速 +')+this.bonus(60))
       } else if(!player.grace) {
         player.hits++
         player.streak=0
         if(player.shield) {
-          player.drag=0.23
+          player.drag=player.egg?0:0.23
           player.glow=player.comboTime=0
           player.shield--
           player.grace=player.gear.protection
@@ -211,33 +240,51 @@ export class Run {
         player.dodges++
         player.focus=0.3
         const amount=this.bonus(80,3)
-        this.emit('dodge',`极限闪避 ×${multi(player)} · +${amount}`)
+        const gained=this.charge(8)
+        this.emit('dodge',`极限闪避 ×${multi(player)} · +${amount}`+(gained?` · 能量 +${gained}%`:''))
       }
     }
   }
   move(dt) {
     const player=this.p
     for(const key of durations) player[key]=decay(player[key],dt)
-    player.comboTime=decay(player.comboTime,dt)
-    if(!player.comboTime&&player.streak) {
+    if(!player.soup) player.comboTime=decay(player.comboTime,dt)
+    if(!player.soup&&!player.comboTime&&player.streak) {
       player.streak=Math.max(0,Math.min(24,player.streak)-6)
       if(player.streak) player.comboTime=0.25
     }
     player.land=decay(player.land,dt*6.5)
-    player.x=lerp(player.x,player.lane*LANE,1-Math.exp(-player.steer*dt))
-    if(player.jumps>0) {
+    const target=player.lane*LANE
+    player.x=lerp(player.x,target,1-Math.exp(-steeringRate(player,target-player.x)*dt))
+    if(player.flight) {
+      player.flight=decay(player.flight,dt)
+      const rise=clamp((2.6-player.flight)/0.38,0,1)
+      player.y=lerp(player.liftOff,3.6,rise)*Math.min(1,player.flight/0.38)
+      if(!player.flight) this.land()
+    } else if(player.jumps>0) {
       player.vy-=gravity(player.vy)*dt
       player.y+=player.vy*dt
       if(player.y<=0) {
         player.y=player.vy=player.jumps=player.flip=0
-        player.land=1
-        this.emit('land')
+        this.land()
         if(player.buffer) this.input('jump')
         player.buffer=0
       }
     }
     player.buffer=decay(player.buffer,dt)
-    player.speed=(12+10.8*(1-Math.exp(-player.distance/770)))*player.gear.pace+(player.dash?9.4:0)-player.drag*21
+    const base=(12+10.8*(1-Math.exp(-player.distance/770)))*player.gear.pace
+    player.speed=base+(player.dash?9.4:player.boost?4:0)-player.drag*21
+  }
+  land() {
+    const p=this.p
+    p.land=1
+    this.emit('land')
+    if(p.sesame&&p.bounces>0) {
+      coinBurst(this)
+      p.bounces--
+      if(!p.bounces) p.sesame=0
+      this.emit('jackpot','欢喜落地 · 爆币 ×5')
+    }
   }
   interact(dt) {
     const player=this.p
@@ -246,14 +293,18 @@ export class Run {
       if(item.speed) item.z=item.target+clamp(item.target-player.distance,-9,86)*item.speed
       const dz=item.z-player.distance, dx=Math.abs(item.lane*LANE-player.x)
       if(item.pickup) {
-        if(player.magnet>0&&item.kind==='coin'&&dz<10&&dz>-1) {
-          const pull=1-Math.exp(-dt*12)
-          item.pulled=true
+        if((player.magnet||player.dash||player.soup||item.burst)&&item.kind==='coin'&&dz<(player.soup?12:10)&&dz>-1) {
+          // Keep lateral capture reliable even at top speed, without moving
+          // the pickup point forward faster than coins can cross the lanes.
+          const pull=1-Math.exp(-dt*Math.max(14,player.speed))
+          if(!item.burst) item.pulled=true
           item.lane=lerp(item.lane,player.x/LANE,pull)
           item.y=lerp(item.y,player.y+0.97,pull)
-          item.z=lerp(item.z,player.distance,pull)
+          item.z=lerp(item.z,player.distance,1-Math.exp(-dt*12))
         }
-        if(Math.abs(dz)<1.06&&dx<0.99&&Math.abs(item.y-player.y-0.9)<1.11) this.collect(item)
+        const reachable=item.kind==='boost'?player.y<0.25:
+          (player.flight&&!item.sky)||Math.abs(item.y-player.y-0.9)<1.11
+        if(Math.abs(dz)<1.06&&dx<0.99&&reachable) this.collect(item)
       } else this.collision(item,dz,dx)
       if(player.dead) break
     }
@@ -266,7 +317,7 @@ export class Run {
   step(realDt=STEP) {
     const player=this.p
     if(player.dead||player.finished||player.settled) return
-    player.scale=player.focus?0.35:player.slow?0.5:1
+    player.scale=player.focus?0.35:player.slow||player.plum?0.5:1
     const dt=realDt*player.scale, last=player.distance
     player.elapsed+=realDt
     player.time+=dt
@@ -279,7 +330,9 @@ export class Run {
     this.move(dt)
     player.distance+=player.speed*dt
     if(player.mode==='tour') player.distance=Math.min(tourLength,player.distance)
-    player.score+=(player.distance-last)*multi(player)
+    updateEnvironment(player,this.emit)
+    updateStreet(this)
+    player.score+=(player.distance-last)*multi(player)*(player.boost?3:1)
     if(!player.hits) player.clean=player.distance
     if(player.elapsed+1e-9>=player.trace.length&&player.trace.length<3601) player.trace.push(Math.round(player.distance))
     const area=sectionAt(player.distance)
@@ -302,16 +355,16 @@ export class Run {
 // Predict contact with the near face, not the centre of a moving vehicle.
 // Use the intended lane so the cue clears as soon as the player commits.
 export function approaching(player,items) {
-  if(player.dead||player.finished||player.dash||player.grace) return null
-  let nearest=null, seconds=1.05
+  if(player.dead||player.finished||player.dash||player.grace||player.flight) return null
+  let nearest=null, seconds=player.street==='steam'?1.35:1.05
   for(const item of items) {
-    if(item.pickup||item.gone||item.lane!==player.lane) continue
+    if(item.pickup||item.gone||item.cleared||item.lane!==player.lane) continue
     const gap=item.z-player.distance-item.length-0.27
     if(gap<=0) continue
     const eta=gap/(player.speed*(1+(item.speed||0)))
     if(eta>=seconds) continue
     if(item.kind==='low') {
-      if(player.slide>eta&&player.y<0.11) continue
+      if(player.mini>eta||player.slide>eta&&player.y<0.11) continue
     } else if(player.y+player.vy*eta-13.5*eta*eta>heights[item.kind]) continue
     nearest=item
     seconds=eta
@@ -328,4 +381,16 @@ export function evadeDirection(item,items) {
     if(!other.gone&&!other.pickup&&other.target===item.target&&other.lane) return other.lane===1?'left':'right'
   }
   return 'either'
+}
+
+export function tutorialCue(player,item,items,learned) {
+  if(!player.tutorial||player.distance>=150||!item||item.target>150) return null
+  const direction=evadeDirection(item,items)
+  const action=direction==='jump'||direction==='slide'?direction:'turn'
+  if(learned[action]) return null
+  // A take-off must clear the rear wheel too. At base jump speed the
+  // runner stays above both low obstacles until at least 0.73 s.
+  const exit=(item.z-player.distance+item.length+0.27)/(player.speed*(1+(item.speed||0)))
+  const ready=action==='turn'||exit<=(action==='jump'?0.73:player.gear.slide-0.05)
+  return {item,direction,action,ready}
 }

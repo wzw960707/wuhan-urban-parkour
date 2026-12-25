@@ -260,7 +260,8 @@ export class Runner {
     this.scarf.rotation.set(-0.14+wave*0.22,-0.41+stride*0.21,0)
     const j=this.jump=damp(this.jump,p.y>0?1:0,18,dt)
     const s=this.slide=damp(this.slide,p.slide>0?1:0,p.slide?31:18,dt)
-    const d=this.sprint=damp(this.sprint,p.dash?1:0,12,dt)
+    const d=this.sprint=damp(this.sprint,p.dash||p.boost?1:0,12,dt)
+    this.group.scale.setScalar(p.mini?0.54:1)
     const turn=clamp((p.lane*LANE-p.x)*0.33,-0.55,0.55)
     this.lean=damp(this.lean,-turn,17,dt)
     this.group.position.set(p.x,p.y,0)
@@ -278,6 +279,10 @@ export class Runner {
       upper.rotation.set(pose(riding?-0.16+0.46*side:-0.37-0.96*f-0.39*d,-0.29-side*0.96,-1.64,j,s),0,
         side*pose(riding?0.92+0.14*f:0.23+0.096*t,0.75,0.36,j,s))
       lower.rotation.x=pose(riding?0.45:1.32+0.15*f,1.06,0.22,j,s)
+      if(p.flight) {
+        upper.rotation.set(-0.25,0,side*(2.38+0.09*wave))
+        lower.rotation.x=0.46
+      }
       const swing=Math.max(0,t)
       const footY=riding?0.31:pose(0.12+0.069*f*f+0.445*swing**1.5,0.44+0.135*side,0.142,j,s)
       const footZ=riding?side*0.311:pose(-0.294*f+0.28*swing,-side*0.41,-0.797+i*0.26,j,s)

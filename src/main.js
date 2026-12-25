@@ -1,10 +1,11 @@
 import './style.css'
 import { World } from './game/world.js'
-import { Run, STEP, tier, approaching } from './game/run.js'
+import { Run, STEP, tier, approaching, tutorialCue } from './game/run.js'
 import { Meta } from './game/meta.js'
 import { loadout } from './game/shop.js'
 import { levels } from './game/events.js'
-import { swipeDirection, WheelGesture } from './game/controls.js'
+import { sectionAt } from './game/route.js'
+import { keyMap, swipeDirection, WheelGesture } from './game/controls.js'
 import { Props } from './game/models.js'
 import { AudioFX } from './game/audio.js'
 import { Effects } from './game/effects.js'
@@ -126,9 +127,6 @@ function action(name,value) {
   }
 }
 
-const keyMap={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',
-  ArrowUp:'jump',KeyW:'jump',Space:'jump',ArrowDown:'slide',KeyS:'slide',
-  ShiftLeft:'slide',ShiftRight:'slide',KeyE:'dash',KeyF:'active'}
 window.addEventListener('keydown',event=>{
   if(event.ctrlKey||event.metaKey||event.altKey) return
   audio.unlock()
@@ -214,15 +212,18 @@ function frame(now) {
         if(run.p.revived) settle()
         else { meta.refresh();ui.set('revive',run.p) }
       }
-    } else audio.rhythm(run.p.speed,tier(run.p))
+    } else audio.rhythm(run.p.speed,tier(run.p),sectionAt(run.p.distance))
     ui.refresh(run.p,dt)
   }
   if(animating||ticking||dirty) {
     const p=run.p
     const delta=animating?dt:ticking?dt*p.scale:0
-    props.update(menu?noItems:run.items,p.distance,world.time,p.x)
+    const danger=ticking?approaching(p,run.items):null
+    const cue=tutorialCue(p,danger,run.items,profile.tutorial)
+    ui.prompt(p,cue)
+    props.update(menu?noItems:run.items,p.distance,world.time,p.x,cue,p.street==='steam')
     world.draw(p,delta,menu,ui.state==='shop')
-    effects.draw(p,world.time,dt,profile.mode,menu,world.camera,ticking?approaching(p,run.items):null,run.items)
+    effects.draw(p,world.time,delta,profile.mode,menu,world.camera,cue?null:danger,run.items,world.runner)
     dirty=false
     $('boot').hidden=true
   }

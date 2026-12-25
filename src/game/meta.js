@@ -37,6 +37,7 @@ function load(storage) {
     if(profile.ranks[id]&&saved.equipped?.[item.group]===id) profile.equipped[item.group]=id
   }
   for(const action of ['turn','jump','slide']) profile.tutorial[action]=!!saved.tutorial?.[action]
+  profile.tutorial.started=!!(saved.tutorial?.started||profile.distance||profile.score||saved.top?.length)
   for(const name of ['top','weekly']) {
     if(Array.isArray(saved[name])) profile[name]=saved[name].filter(entry=>entry&&Object.hasOwn(modes,entry.mode)&&
       Object.hasOwn(levels,entry.level)&&Number.isFinite(entry.score)&&Number.isFinite(entry.distance)).slice(0,10)
@@ -105,10 +106,12 @@ export class Meta {
     if(profile.game==='timed') {
       if(profile.day.timed) return null
       profile.day.timed=true
-      this.save()
     }
+    const tutorial=!profile.tutorial.started
+    profile.tutorial.started=true
+    if(tutorial||profile.game==='timed') this.save()
     this.notices=[]
-    return {mode:profile.game,level:profile.level,risk:profile.risk,gear:loadout(profile),weekend:this.weekend,seed}
+    return {mode:profile.game,level:profile.level,risk:profile.risk,gear:loadout(profile),weekend:this.weekend,seed,tutorial}
   }
   learn(action) {
     if(action==='drop') action='slide'

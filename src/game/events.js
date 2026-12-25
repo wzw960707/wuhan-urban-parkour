@@ -1,4 +1,5 @@
 import { SECTION, TILE, mod } from './route.js'
+import { meals, toys } from './market.js'
 
 export const lengths={low:0.18,bikes:0.66,barrier:0.45,taxi:2.04,bus:3.55}
 export const levels={
@@ -53,6 +54,17 @@ function pickup(lane,position,kind='coin') {
   return {kind,lane,z:position,y:kind==='coin'?1.01:1.18,pickup:true}
 }
 
+function obstacle(kind,lane,position) {
+  const speed=kind==='bus'?0.18:kind==='taxi'?0.23:0
+  return {kind,lane,z:position,y:0,target:position,speed,length:lengths[kind],closest:Infinity}
+}
+
+function trail(objects,lane,position,power) {
+  for(let offset=15;offset>=0;offset-=3) {
+    objects.push(pickup(lane,position-offset,offset===6?power:'coin'))
+  }
+}
+
 export function row(index,position,previous,rand,level='normal',event=null) {
   const stage=position<80?0:Math.min(3,1+Number(position>=420)+Number(position>=1200)+Object.keys(levels).indexOf(level))
   const change=lanes.filter(lane=>Math.abs(lane-previous)===1)
@@ -65,13 +77,11 @@ export function row(index,position,previous,rand,level='normal',event=null) {
   for(const lane of rest.slice(0,count)) {
     let kind=narrow?'bus':weightedKind(stage,rand)
     if(!narrow&&kind===objects[0]?.kind) kind=kind==='low'?'bikes':'low'
-    const speed=kind==='bus'?0.18:kind==='taxi'?0.23:0
-    objects.push({kind,lane,z:position,y:0,target:position,speed,length:lengths[kind],closest:Infinity})
+    objects.push(obstacle(kind,lane,position))
   }
-  for(let offset=15;offset>=0;offset-=3) {
-    const power=index%3===0&&offset===6
-    objects.push(pickup(safe,position-offset,power?pick(['bowl','magnet','double'],rand):'coin'))
-  }
+  const power=index<2?meals[Math.floor(position/SECTION)%4][index]:
+    index%3===0?pick(['magnet','double'],rand):'coin'
+  trail(objects,safe,position,power)
   return {safe,objects}
 }
 
@@ -80,12 +90,35 @@ export function generateSection(start,previous,seed,level,risk) {
   const rand=seeded(seed^Math.imul(section+1,0x85ebca6b))
   const objects=[]
   const density=levels[level].density*(risk?1.2:1)
-  if(!start) for(let position=8;position<=20;position+=3) objects.push(pickup(0,position))
-  let position=start?23:43, index=0
+  // Rotate toys independently of the obstacle RNG. Preserve every marker
+  // at the end of a coin trail and keep the rest tunnel clear.
+  const toy=toys[(section+Math.floor(section/4))%toys.length]
+  let placed=false
+  let position=23, index=0
+  if(!start) {
+    // Keep the opening reproducible on replays. The middle lane teaches
+    // three actions before even a coin shower, with a clear side path.
+    for(let z=8;z<20;z+=3) objects.push(pickup(0,z,z===14?'bowl':'coin'))
+    previous=pick([-1,1],rand)
+    for(const [kind,z] of [[pick(['barrier','bikes'],rand),35],['low',61],['bus',87]]) {
+      objects.push(obstacle(kind,0,z))
+      trail(objects,previous,z,kind==='bus'?pick(['magnet','double'],rand):kind==='low'?'sesame':'coin')
+    }
+    index=4
+    position=112+rand()*4
+  }
   while(position<eventEnd) {
     const special=position>=eventStart?event:null
     if(special==='rain') break
     const result=row(index++,start+position,previous,rand,level,special)
+    if(!placed&&position>=65) {
+      const slot=result.objects.find(item=>item.pickup&&item.z===start+position-6)
+      if(slot.kind==='coin') {
+        slot.kind=toy
+        slot.y=1.18
+        placed=true
+      }
+    }
     previous=result.safe
     objects.push(...result.objects)
     const spacing=start+position<80?39:(start<SECTION*2?36:32)+rand()*4
@@ -94,8 +127,14 @@ export function generateSection(start,previous,seed,level,risk) {
   }
   if(event==='rain') {
     for(let offset=eventStart;offset<eventEnd;offset+=2) {
-      for(const lane of lanes) objects.push(pickup(lane,start+offset))
+      for(const lane of lanes) objects.push(pickup(lane,start+offset,
+        !placed&&lane===previous&&offset===132?toy:'coin'))
     }
+  }
+  // The final bright beat in Optics Valley must have a prize even when
+  // the last random row ends early. Continue the existing safe lane.
+  if(section%4===3) {
+    for(const z of [194,197]) objects.push(pickup(previous,start+z))
   }
   for(let offset=restStart;offset<SECTION;offset+=2) {
     for(const lane of lanes) objects.push(pickup(lane,start+offset))

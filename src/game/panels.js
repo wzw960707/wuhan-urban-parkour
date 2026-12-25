@@ -51,10 +51,20 @@ export function taskPanel(profile,period) {
   return html+`<p class="recap">结算自动领奖 · 当地零点 / 周一刷新</p><h3>连续签到 · 第 ${profile.streak} 天</h3><div class="gifts">${dailyGifts.map((gift,index)=>`<span class="${index<profile.streak?'lit':''}">${gift}</span>`).join('')}</div><p class="recap">第 7 天额外送徽章 · 今日首局${profile.day.first?'已领取':'+50'} · 周末双倍币</p>`
 }
 
+// Targets belong to the view only. They never compete for a saved top-ten slot.
+const targets=[['蛇山夜跑侠',960],['汉口飞毛腿',1500],['轮渡老司机',2200],['光谷加班王',3200]]
+
 export function rankPanel(profile,board) {
-  const html=tabs('board',{top:'最佳十局',weekly:'本周前十'},board)
-  if(!profile[board].length) return html+'<p class="hint">尚无记录，完成一局来占领榜首！</p>'
-  return html+profile[board].map((entry,index)=>row(`${index+1}. ${modeName(entry.mode,entry.level,entry.risk)}`,`${integer(entry.distance)}m · 种子 ${entry.seed>>>0}`,`${integer(entry.score)} 分`)).join('')
+  const entries=profile[board]
+  const best=Math.max(0,...entries.map(entry=>entry.distance))
+  const html=tabs('board',{top:'总榜 · 前十',weekly:'周榜 · 前十'},board)
+  const records=entries.map((entry,index)=>row(`${index+1}. ${modeName(entry.mode,entry.level,entry.risk)}`,`${integer(entry.distance)}m · 种子 ${entry.seed>>>0}`,`${integer(entry.score)} 分`)).join('')
+  const goals=targets.map(([name,distance])=>{
+    const reached=best>=distance
+    return `<div class="target${reached?' reached':''}"><span>NPC 靶子</span><b>${name}</b><strong>${integer(distance)} m</strong><small>${reached?'✓ 已追上':`差 ${integer(distance-best)} m`}</small></div>`
+  }).join('')
+  return html+(records||'<p class="recap">尚无个人记录，跑完一局即可上榜。</p>')+
+    `<h3>江城追赶目标</h3><p class="recap">本榜十局最远 ${integer(best)} m · 靶子不占名次</p><div class="targets">${goals}</div>`
 }
 
 export function volumePanel(profile) {

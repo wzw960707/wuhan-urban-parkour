@@ -3,6 +3,8 @@ import { drawLogo } from './logo.js'
 import { areas, sectionAt, SECTION } from './route.js'
 import { weather } from './sky.js'
 import { multi, tier } from './run.js'
+import { dishes, meals } from './market.js'
+import { streets } from './environment.js'
 import { catalog } from './shop.js'
 import { events, eventStart, eventEnd, restStart } from './events.js'
 import { goal } from './missions.js'
@@ -10,6 +12,7 @@ import { balance, ghostHint, revivePrice } from './meta.js'
 import { integer, modeName, funds, mileage, modePanel, shopPanel, taskPanel, rankPanel, volumePanel } from './panels.js'
 
 const $=id=>document.getElementById(id)
+const timedBuffs=[['boost','提速'],['mini','缩小'],['flight','滑翔'],['duck','麻辣'],['egg','暖胃'],['soup','藕丝']]
 const messages=['announce','bonus','chain-pop']
 const update=(el,value)=>{ if(el.textContent!==value) el.textContent=value }
 const guide=
@@ -20,7 +23,13 @@ const guide=
     '<p><b>冲刺 / 取消</b><span>E 或点能量条 · 取消返还余量</span></p>'+
     '<p><b>主动道具</b><span>F 或点道具 · 每局一次</span></p>'+
     '<p><b>暂停</b><span>Esc / P　或点右上角暂停键</span></p>'+
-  '</div><p class="hint">跟币变道，跳过单车和围挡，滑过限高杆。热干面补盾蓄能。每 6 连击升一档，最高 ×5，停 2.45s 开始衰减。满能量冲刺币值翻倍，撞障减速，×3 起冲刺再加 50% 分。无伤通过事件可得徽章。</p>'
+  '</div><p class="hint">跟币变道，跳过单车和围挡，滑过限高架，变道避开公交。落地前 100ms 可预按跳跃。大桥上逆风变道稍慢，顺风稍快。</p>'+
+  '<p class="hint">热干面充能 40%，三鲜豆皮补足基础护盾，冰镇酸梅汤让全场半速 3 秒。极限闪避回能 8%，加 3 连击。满能量冲刺自动吸币、币值翻倍，撞障减速不掉盾。</p>'+
+  '<p class="hint">每 6 连击升一档，最高 ×5，停 2.45s 开始衰减。×3 起冲刺再加 50% 分。无伤通过事件可得徽章。</p>'+
+  '<h3>沿街吃一圈</h3><p class="hint">欢喜坨落地爆币，蛋酒抗风防撞击减速，香辣鸭脖让每币加 3 连击，排骨藕汤锁连击、远吸币。6 秒内连吃一对，还能拼套餐。</p>'+
+  '<div class="instructions">'+meals.map(([a,b,name,effect])=>`<p><b>${name}</b><span>${dishes[a]} + ${dishes[b]} · ${effect}</span></p>`).join('')+'</div>'+
+  '<p class="hint">踩上江风彩带提速，黄鹤铃能缩小穿限高架。拿到汉锣后下滑清障，沙燕风筝能飞过车流吃高空币，下滑提前落地。</p>'
+const actions={jump:'↑ 上滑 / 空格 跳跃',slide:'↓ 下滑 / Shift 滑铲',turn:'← → 左右滑动 / A D 变道'}
 function button(id,text,iconName,primary=false) {
   return '<button class="'+(primary?'primary':'secondary')+'" data-do="'+id+'">'+icon(iconName)+text+'</button>'
 }
@@ -129,7 +138,9 @@ export class UI {
     if(state==='ranking') return dialog('LOCAL / TOP 10','本机排行榜',rankPanel(profile,this.board),home)
     if(state==='settings') return dialog('SOUND MIX','音量设置',volumePanel(profile),home)
     const stats='<div class="stats"><div>本次得分<strong>'+integer(p.score)+'</strong></div><div>奔跑距离<strong>'+integer(p.distance)+' m</strong></div></div>'
-    const summary=`<p class="recap">${modeName(p.mode,p.level,p.risk)} · 种子 ${p.seed}<br>通币 ${p.coins} · 闪避 ${p.dodges} · 徽章 ${p.badges} · 最高连击 ×${p.peak}</p>`
+    const found=Object.keys(dishes).filter(id=>p.breakfast[id])
+    const menu=found.map(id=>`${dishes[id]} ×${p.breakfast[id]}`).join(' · ')
+    const summary=`<p class="recap">${modeName(p.mode,p.level,p.risk)} · 种子 ${p.seed}<br>通币 ${p.coins} · 闪避 ${p.dodges} · 徽章 ${p.badges} · 最高连击 ×${p.peak}</p><p class="tasting">江城食单 ${found.length}/7 · 套餐 ×${p.meals}<small>${menu||'沿通币路线寻找第一味'}</small></p>`
     const district=areas[p.mode==='tour'&&p.finished?3:sectionAt(p.distance)]
     const finish=button('finish','结束结算','flag')
     if(state==='paused') dialog(district,'已暂停',stats+summary,resume+finish)
@@ -150,6 +161,7 @@ export class UI {
     const id=['soon','enter','event','preview'].includes(kind)?'announce':['tier','dodge'].includes(kind)?'chain-pop':'bonus'
     const el=$(id)
     el.textContent=text
+    el.classList.toggle('meal',kind==='meal')
     el.classList.add('on')
     this.timer[id]=id==='announce'?1.95:1.18
   }
@@ -158,6 +170,25 @@ export class UI {
       this.timer[id]=0
       $(id).classList.remove('on')
     }
+  }
+  prompt(p,cue) {
+    const el=$('tutorial'), arrow=p.windDirection>0?'→':'←'
+    let text=''
+    if(cue) {
+      text=(cue.ready?'':'准备 · ')+actions[cue.action]
+      if(p.preview) update($('area'),`前方 · ${p.preview.name}`)
+    }
+    else if(p.preview) text=`前方 · ${p.preview.name}`
+    else if(p.street) {
+      const scene=streets[sectionAt(p.distance)]
+      text=scene.name+' · '+(p.onBeat?'亮拍 ×3':scene.hint)
+    } else if(p.signal==='windSoon') text=`${arrow} 侧风将至 · ${p.egg?'暖胃稳步':'逆风稍慢'}`
+    else if(p.signal==='wind') text=`${arrow} ${arrow} 桥面侧风 · 向${p.windDirection>0?'右':'左'}`
+    else if(p.signal==='ferry') text='轮渡鸣笛 · 右侧江面 →'
+    else if(p.signal==='train') text='← 光谷轻轨驶近 · 左侧高架'
+    const signal=cue?(cue.ready?'go':''):p.preview?'windSoon':p.onBeat?'beat':p.street??p.signal??''
+    if(el.dataset.signal!==signal) el.dataset.signal=signal
+    update(el,text)
   }
   refresh(p,dt) {
     for(const id of messages) {
@@ -179,8 +210,6 @@ export class UI {
     update($('objective'),goal(this.records,p))
     const ghost=ghostHint(this.records,p)
     update($('race-info'),`通币 ${p.coins}`+(ghost?' · '+ghost:''))
-    const done=this.records.tutorial
-    update($('tutorial'),p.distance>=64?'':!done.turn?'← → 左右滑动 / A D 变道':!done.jump?'↑ 上滑 / 空格 跳跃':!done.slide?'↓ 下滑 / S 滑铲':'')
     if($('active').disabled===p.activeReady) $('active').disabled=!p.activeReady
     update($('active').lastElementChild,p.activeReady?catalog[p.gear.active].name:'已使用')
     const offset=p.distance%SECTION
@@ -197,8 +226,12 @@ export class UI {
     const buffs=this.buffs
     buffs.length=0
     if(p.drag) buffs.push('减速')
-    if(p.dash) buffs.push('通币 ×2')
-    if(p.slow) buffs.push(`慢速 ${Math.ceil(p.slow)}s`)
+    if(p.dash) buffs.push('吸币 ×2')
+    if(p.gong) buffs.push('↓ 鸣锣')
+    if(p.sesame) buffs.push(`爆币 ×${p.bounces}`)
+    for(const [id,name] of timedBuffs) if(p[id]) buffs.push(name+Math.ceil(p[id])+'s')
+    if(p.plum) buffs.push(`酸梅汤 · 半速 ${Math.ceil(p.plum)}s`)
+    if(p.slow) buffs.push(`沙漏 ${Math.ceil(p.slow)}s`)
     if(p.grace) buffs.push('保护 '+Math.ceil(p.grace)+'s')
     else buffs.push(p.shield?'护盾 ×'+p.shield:'无盾')
     if(p.magnet) buffs.push('磁铁 '+Math.ceil(p.magnet)+'s')

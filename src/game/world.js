@@ -1,12 +1,14 @@
 import * as T from 'three'
-import { Kit, PI } from './geometry.js'
+import { Kit, PI, glow } from './geometry.js'
 import { roads, uniforms } from './textures.js'
 import { Sky } from './sky.js'
 import { bridgeTile, bridgehead, river } from './bridge.js'
 import { street, hill, modern, customsHouse, yellowCrane, galaxy, gate, train } from './landmarks.js'
 import { LANE, TILE, SECTION, mod, sectionAt } from './route.js'
 import { Runner } from './runner.js'
+import { StreetShow } from './bazaar.js'
 import { eventStart, eventFor, events } from './events.js'
+import { trainVisible, trainZ } from './environment.js'
 import { eventLights, finishLine, setAccent, underpass } from './zones.js'
 
 const lap=SECTION*4
@@ -30,11 +32,16 @@ export class World {
     this.scene=new T.Scene()
     this.sky=new Sky(this.scene)
     this.runner=new Runner(this.scene)
+    this.show=new StreetShow(this.scene)
     this.landmarks=[customsHouse(),bridgehead(),yellowCrane(),galaxy()]
     this.landmarks[2].scale.setScalar(0.84)
     this.gate=gate();this.train=train()
     const {boat,surface}=river()
     this.boat=boat
+    const beacon=new Kit()
+    beacon.panel(0,0,0,1,1,glow,0x88faff)
+    this.beacon=beacon.bake()
+    this.scene.add(this.beacon)
     this.scene.add(...this.landmarks,this.gate,this.train,boat,surface)
     this.templates=[0,1,2,3,4].map(i=>{
       const first=tile(i,0)
@@ -118,15 +125,23 @@ export class World {
     this.gate.position.z=hill-164
     this.gate.visible=!menu&&hill>20&&hill<179
     const plaza=d-3*SECTION
-    const trainZ=mod(plaza*1.74+39,153)-129
-    this.train.visible=!menu&&plaza-trainZ>6&&plaza-trainZ<177
-    this.train.position.set(-7,9.8,trainZ)
+    const z=trainZ(plaza)
+    this.train.visible=!menu&&trainVisible(plaza,z)
+    this.train.position.set(-7,9.8,z)
     this.boat.visible=menu||(d>SECTION-125&&d<2*SECTION+40)
     this.boat.position.set(23+5*Math.cos(this.time*0.122),-6,-40+Math.sin(this.time*0.13)*10)
+    const ferry=player.signal==='ferry'
+    this.beacon.visible=!menu&&(ferry||player.signal==='train')
+    if(this.beacon.visible) {
+      const pos=ferry?this.boat.position:this.train.position
+      this.beacon.position.set(pos.x+(ferry?7.44:0),pos.y+(ferry?7:-0.73),pos.z+(ferry?1.25:4.64))
+      this.beacon.scale.setScalar(5+2*Math.sin(this.time*10))
+    }
   }
   draw(player,dt,menu=false,shop=false) {
     this.time+=dt
-    this.sky.update(this.time,menu?null:player.zone)
+    this.show.update(player,this.time,menu)
+    this.sky.update(this.time,menu?null:player.zone,!menu&&player.street==='steam',dt)
     uniforms.uTime.value=this.time
     const distance=menu?mod(this.time*6.3+14,240):player.distance
     this.updateStreet(distance,menu,player)
@@ -149,11 +164,12 @@ export class World {
     } else {
       const turn=player.lane*LANE-player.x
       const speedFov=Math.min(3,(player.speed-12)*0.29)
-      this.fovBoost=damp(this.fovBoost,player.dash?11:player.focus?-4:speedFov,player.focus?19:7,dt)
+      const targetFov=player.dash?11:player.boost?9:player.flight?6:player.mini?-3:player.focus?-4:speedFov
+      this.fovBoost=damp(this.fovBoost,targetFov,player.focus?19:7,dt)
       this.shake=Math.max(0,this.shake-dt*3.45)
       this.roll=damp(this.roll,turn*0.029,13,dt)
       this.look=damp(this.look,player.x,14,dt)
-      this.lift=damp(this.lift,player.y*0.45-player.land*0.2,12,dt)
+      this.lift=damp(this.lift,player.y*(player.flight?0.77:0.45)-player.land*0.2-(player.mini?0.63:0),12,dt)
       cam.fov=58+Math.max(0,1-aspect)*16+this.fovBoost
       const bump=this.shake*this.shake
       const z=6.1+Math.max(0,0.87-aspect)*5.6

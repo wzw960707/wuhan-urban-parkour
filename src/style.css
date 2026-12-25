@@ -238,6 +238,13 @@ button.selected:disabled {opacity:1}
 #content .line:nth-child(even) {background:#98caff08}
 .chip {min-height:36px}
 #game[data-state=ranking] .line:nth-child(-n+4) b {color:#ffdc8a}
+#game[data-state=ranking] h3 {margin:1em 0 .2em}
+.targets {display:grid;grid-template-columns:1fr 1fr;gap:.65em;margin-top:.85em}
+.target {display:grid;justify-items:start;gap:.3em;border:1px solid #62eaff38;border-radius:13px;padding:.72em .9em;background:#0a1830b0}
+.target span {border-radius:5px;background:#1a435a;padding:.16em .46em;color:#aaf4ff;font-size:.8em;font-weight:bold}
+.target strong {font:italic 800 1.45em Arial,sans-serif;color:#ffcf73}
+.target small {color:#c5d9f4}
+.target.reached small {color:#66facc}
 #game[data-state=over] .stats {background:linear-gradient(110deg,#b65b2338,#f9ba2f0d)}
 #game[data-state=over] .stats strong {color:#ffda79}
 @media(max-width:1010px),(max-height:610px) {
@@ -287,6 +294,8 @@ button.selected:disabled {opacity:1}
 #objective,#status {font-size:.91em;background:#0a1730cb;border-radius:10px;padding:.46em .75em;color:#fce5ae;line-height:1.45}
 #status {color:#bcf5ff}
 #tutorial {left:50%;bottom:max(5.4vh,env(safe-area-inset-bottom));transform:translateX(-50%);color:#cffcff;white-space:nowrap}
+#tutorial[data-signal=go],#tutorial[data-signal=wind] {background:#0b4052ed;border-color:#7ff7ff;color:white}
+#tutorial[data-signal=windSoon] {color:#ffde8b;border-color:#ffbe5d}
 #feedback {position:absolute;top:calc(var(--top) + 4.6em);left:50%;transform:translateX(-50%);display:grid;justify-items:center;gap:4px}
 #feedback>div {display:none;white-space:nowrap;font-size:1.04em;line-height:1.4;padding:.31em .86em;background:#0b1931e0;border-radius:10px}
 #feedback>div.on {display:block;animation:arrive .19s ease-out}
@@ -331,6 +340,18 @@ button.selected:disabled {opacity:1}
   #feedback:has(#announce.on) #chain-pop,#feedback:has(#bonus.on) #chain-pop {display:none}
   #tutorial {bottom:5.4vh}
 }
+/* The energy control is wider than the active slot on short screens. */
+@media(max-height:610px) and (min-aspect-ratio:93/100) and (max-width:640px) {
+  #tutorial {left:calc(50% + 4.7em);padding-inline:.62em}
+  #dash {gap:.55em;padding-inline:.7em}
+}
+@media(max-width:350px) and (max-aspect-ratio:93/100) {
+  #tutorial:not(:empty)~#speed {bottom:calc(max(5.4vh,env(safe-area-inset-bottom)) + 8em)}
+}
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after {animation:none!important;transition:none!important}
 }
+#feedback #bonus.meal {background:linear-gradient(105deg,#82271bea,#53214ef5);color:#fff2ac;border:1px solid #ffb145}
+#tutorial[data-signal=beat] {background:#59226b;color:#ffddff;border-color:#ff77ed}
+.tasting {margin-top:.66em;color:#ffdc8c;font-weight:bold;line-height:1.65}
+.tasting small {display:block;color:#d7efff;font-weight:normal}
