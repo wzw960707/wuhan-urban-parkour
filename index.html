@@ -9,7 +9,7 @@
 </head>
 <body>
   <main id="game" data-state="title">
-    <canvas id="world" aria-label="武汉城区跑酷三维场景"></canvas>
+    <canvas id="world" aria-label="江城与奇境跑酷三维场景"></canvas>
     <canvas id="effects" aria-hidden="true"></canvas>
     <div id="vignette"></div>
     <div id="menu">
@@ -19,8 +19,9 @@
       </div>
       <div id="splash">
         <h1 aria-label="江城疾跑"><canvas id="logo" width="1800" height="560"></canvas></h1>
-        <div id="english"><i></i>WUHAN URBAN PARKOUR<i></i></div>
+        <div id="english"><i></i><span id="brand">WUHAN URBAN PARKOUR</span><i></i></div>
         <div id="hub">
+          <div id="map-picker"></div>
           <div class="actions">
             <button class="primary" id="start"><span data-icon="play"></span><span id="start-label">开始奔跑</span><span class="speedmark"></span></button>
             <button class="secondary" id="guide"><span data-icon="gamepad"></span>操作指南</button>
@@ -41,7 +42,7 @@
         <span><kbd>E</kbd>冲刺</span>
         <span><kbd>F</kbd>主动道具</span>
       </div>
-      <div id="location"><span data-icon="pin"></span>武汉长江大桥</div>
+      <div id="location"><span data-icon="pin"></span><span id="place">武汉长江大桥</span></div>
     </div>
     <section id="hud" hidden>
       <div class="top-score">

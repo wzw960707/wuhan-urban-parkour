@@ -1,13 +1,16 @@
-import { colors } from './market.js'
+import { colors as cityColors } from './market.js'
+import { hazards } from './ruins.js'
 import { Vector3 } from 'three'
 import { LANE, indoors } from './route.js'
 import { evadeDirection, speedRatio } from './run.js'
 
-const height={bus:3.56,taxi:2.29,bikes:1.26,barrier:1.58,low:3.34}
+const colors={...cityColors,feather:'#96ffff',titan:'#b89cff',rune:'#4bffe9',fragment:'#fffab8',chest:'#ffba35',hourglass:'#fa8aff',escape:'#8dffee'}
+const height={...Object.fromEntries(Object.entries(hazards).map(([id,h])=>[id,h.cue])),bus:3.56,taxi:2.29,bikes:1.26,barrier:1.58,low:3.34}
 const rotation={left:-Math.PI/2,right:Math.PI/2,jump:0,slide:Math.PI}
 const lights={rain:'#ffdc63',carnival:'#ff8663',narrow:'#d095ff',rest:'#69ffec'}
 
 export function trailColor(p) {
+  if(p.giant) return '#b3adff'
   if(p.dash) return p.dash>p.gear.duration-0.45?'#fff8c1':p.dash>0.8?'#ffc332':'#ff6738'
   if(p.flight||p.boost||p.duck||p.mini) return colors[p.flight?'kite':p.boost?'boost':p.duck?'duck':'mini']
   if(p.focus||p.plum) return '#b1fff9'
@@ -156,10 +159,50 @@ export class Effects {
     }
     c.globalAlpha=1
   }
+  // A pair of approaching masks or slipstreams, clipped to the lower
+  // corners. Their separation leaves the whole aiming corridor clear.
+  chase(p) {
+    const c=this.ctx,w=innerWidth,h=innerHeight
+    const remaining=p.chase/96
+    const size=Math.min(w*.27,h*.32)
+    const proximity=Math.min(1,(1-remaining)*7,remaining*2.3)
+    for(const s of [-1,1]) {
+      c.save()
+      c.translate(s===1?w:0,h*.8)
+      c.scale(-s*size,size)
+      c.beginPath();c.rect(0,-.86,1.03,1.86);c.clip()
+      c.translate(-.62+.8*proximity,.21+.05*Math.sin(13*p.time))
+      c.scale(.57+.44*proximity,.57+.44*proximity)
+      c.globalAlpha=.89*proximity
+      const ink=c.createLinearGradient(0,-.72,0,.62)
+      ink.addColorStop(0,p.ruins?'#684534':'#292347')
+      ink.addColorStop(1,'#06071d00')
+      c.fillStyle=ink
+      c.strokeStyle=p.ruins?'#fa8948':'#9a7dff'
+      c.lineWidth=.018
+      c.beginPath()
+      c.moveTo(-.6,.34);c.lineTo(-.59,-.71);c.lineTo(.26,-.48)
+      c.lineTo(.59,-.74);c.lineTo(.5,-.26);c.lineTo(.82,.62)
+      c.closePath();c.fill();c.stroke()
+      if(p.ruins) {
+        c.fillStyle='#242435'
+        c.fillRect(-.4,-.39,.92,.57)
+        c.fillStyle='#ae7241'
+        c.fillRect(.13,-.27,.11,.38)
+        for(let j=0;j<4;j++) c.fillRect(-.18+j*.16,.14,.085,.17)
+      }
+      c.shadowBlur=12;c.shadowColor=c.fillStyle=p.ruins?'#ff531b':'#bc6aff'
+      for(let i=0;i<2;i++) {
+        c.save();c.translate(.04+i*.31,-.23);c.rotate(i?-.24:.24)
+        c.fillRect(-.125,0,.25,.061);c.restore()
+      }
+      c.restore()
+    }
+  }
   draw(p,time,dt,mode,menu,camera,danger,items,runner) {
     const w=innerWidth,h=innerHeight,c=this.ctx
     c.clearRect(0,0,w,h)
-    if(mode===1&&(menu||!indoors(p.area)&&p.zone!=='rest')) {
+    if(!p.ruins&&mode===1&&(menu||!indoors(p.area)&&p.zone!=='rest')) {
       c.strokeStyle='#9ad4ff58';c.lineWidth=1
       c.beginPath()
       for(const drop of this.rain) {
@@ -169,6 +212,7 @@ export class Effects {
       c.stroke()
     }
     if(menu) return
+    if(p.chase) this.chase(p)
     if(p.zone) {
       c.fillStyle=lights[p.zone]
       for(let i=0;i<48;i++) {
@@ -203,7 +247,7 @@ export class Effects {
     }
     this.rings.length=remaining
     c.globalAlpha=1
-    const pressure=p.dash?1:p.boost||p.flight?0.86:p.slide?0.77:0.13+pace*0.54
+    const pressure=p.dash||p.giant?1:p.boost||p.flight?0.86:p.slide?0.77:0.13+pace*0.54
     if(pressure>0) {
       c.globalAlpha=pressure*0.6
       for(let i=0;i<this.streaks.length*pressure;i++) {
@@ -229,6 +273,17 @@ export class Effects {
     }
     this.particles.length=remaining
     c.globalAlpha=1
+    if(p.giant) {
+      c.save()
+      c.strokeStyle='#ccdcff';c.lineWidth=2;c.shadowColor='#956dff';c.shadowBlur=8
+      const v=this.point.set(p.x,p.y+1,0).project(camera)
+      for(const side of [-1,1]) {
+        c.beginPath()
+        for(let j=0;j<9;j++) c.lineTo((v.x+1)*w/2+side*h*(.12+.04*Math.sin(j*5+p.time*46)),(1-v.y)*h/2+(j-5)*h*.046)
+        c.stroke()
+      }
+      c.restore()
+    }
     if(danger) this.cue(danger,items,p,camera)
   }
 }

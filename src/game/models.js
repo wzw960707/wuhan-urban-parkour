@@ -4,6 +4,8 @@ import { label, font } from './textures.js'
 import { hazard } from './bridge.js'
 import { LANE } from './route.js'
 import { specialModel } from './bazaar.js'
+import { medallion, ruinModel, animateTrap } from './ruinsProps.js'
+import { citySkin, streetModel } from './cityProps.js'
 import { toys } from './market.js'
 
 const dark=0x12172a, silver=0xaabaca, sunny=0xffbf12, white=0xfff6e4
@@ -254,18 +256,21 @@ export class Props {
     this.cue.visible=false
     scene.add(this.cue)
     this.transform=new T.Object3D()
-    this.coins=coin().children.map(({geometry,material})=>{
+    const instances=model=>model.children.map(({geometry,material})=>{
       // 102 m visible, at most three coins per two metres plus a magnet trail.
       const batch=new T.InstancedMesh(geometry,material,192)
       batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
       batch.frustumCulled=false
+      batch.visible=false
       scene.add(batch)
       return batch
     })
+    this.coins=instances(coin())
+    this.gold=instances(medallion())
     this.used=new Map()
     this.free=Object.fromEntries(Object.keys(this.templates).map(k=>[k,[]]))
   }
-  update(items,distance,time,playerX=0,cue=null,mist=false) {
+  update(items,distance,time,playerX=0,cue=null,mist=false,ruins=false) {
     this.cue.visible=!!cue
     if(cue) {
       const {item,direction,ready}=cue
@@ -276,6 +281,8 @@ export class Props {
       sprite.position.set(item.lane*LANE,cueHeights[item.kind]+0.08+0.045*Math.sin(time*6),distance-item.z+item.length+0.16)
     }
     const turn=this.transform
+    const currency=ruins?this.gold:this.coins
+    for(const batch of ruins?this.coins:this.gold) batch.visible=false
     let count=0,posts=0
     for(const model of this.used.values()) model.visible=false
     for(const item of items) {
@@ -287,13 +294,13 @@ export class Props {
         turn.rotation.y=Math.sin(phase+item.lane*0.3)*1.05
         turn.scale.setScalar(1)
         turn.updateMatrix()
-        for(const batch of this.coins) batch.setMatrixAt(count,turn.matrix)
+        for(const batch of currency) batch.setMatrixAt(count,turn.matrix)
         count++
         continue
       }
       // Once cleared, a gate or vehicle must never pass between the camera
       // and the runner. The simulation still owns its full collision volume.
-      if(!item.pickup&&dz < -item.length-0.27&&Math.abs(x-playerX)<1.48) continue
+      if(!item.pickup&&item.kind!=='chasm'&&dz < -item.length-0.27&&(ruins||Math.abs(x-playerX)<1.48)) continue
       if(mist&&!item.pickup&&dz>item.length&&dz<46&&posts<16) {
         const h=cueHeights[item.kind]
         turn.position.set(x,h/2,-dz+item.length+0.22)
@@ -304,13 +311,20 @@ export class Props {
       }
       let model=this.used.get(item)
       if(!model) {
-        model=this.free[item.kind].pop()??this.templates[item.kind].clone()
+        const skin=citySkin(item)
+        const key=skin??(item.biome!=null&&!this.templates[item.kind]?item.kind+'-'+item.biome:item.kind)
+        this.templates[key]??=skin?streetModel(skin):ruinModel(item.kind,item.biome)
+        this.free[key]??=[]
+        model=this.free[key].pop()??this.templates[key].clone()
+        model.userData.key=key
+        if(skin&&['barrier','bikes'].includes(item.kind)) model.scale.y=item.kind==='barrier'?1.06:.94
         this.used.set(item,model)
         this.scene.add(model)
       }
       model.visible=true
       model.position.set(x,item.y,-dz)
-      if(item.kind==='boost') model.position.y=0.045
+      if(!item.pickup&&item.biome!=null) animateTrap(model,item,time)
+      if(item.kind==='boost'||item.kind==='rune') model.position.y=0.045
       else if(item.pickup) {
         model.rotation.y=Math.sin(phase)*0.52
         if(item.kind==='doupi') model.rotation.x=0.4
@@ -322,7 +336,7 @@ export class Props {
     this.posts.count=posts
     this.posts.visible=posts>0
     if(posts) this.posts.instanceMatrix.needsUpdate=true
-    for(const batch of this.coins) {
+    for(const batch of currency) {
       batch.count=count
       batch.visible=count>0
       if(count) batch.instanceMatrix.needsUpdate=true
@@ -331,7 +345,7 @@ export class Props {
       if(model.visible) continue
       this.scene.remove(model)
       this.used.delete(item)
-      this.free[item.kind].push(model)
+      this.free[model.userData.key].push(model)
     }
   }
 }

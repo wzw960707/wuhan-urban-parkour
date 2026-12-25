@@ -11,6 +11,7 @@ import { restStart, eventStart, eventFor, events } from './events.js'
 import { trainVisible, trainZ } from './environment.js'
 import { eventLights, finishLine, setAccent } from './zones.js'
 
+import { RuinsScenery } from './ruinsScenery.js'
 import { Scenery } from './scenes.js'
 import { speedRatio } from './run.js'
 const placements=[-11.7,0,14.9,11.9]
@@ -25,7 +26,9 @@ export class World {
     this.scene=new T.Scene()
     this.sky=new Sky(this.scene)
     this.runner=new Runner(this.scene)
-    this.show=new StreetShow(this.scene)
+    this.city=new T.Group()
+    this.scene.add(this.city)
+    this.show=new StreetShow(this.city)
     this.landmarks=[customsHouse(),bridgehead(),yellowCrane(),galaxy()]
     this.landmarks[2].scale.setScalar(0.84)
     this.gate=gate();this.train=train()
@@ -34,10 +37,10 @@ export class World {
     const beacon=new Kit()
     beacon.panel(0,0,0,1,1,glow,0x88faff)
     this.beacon=beacon.bake()
-    this.scene.add(this.beacon)
-    this.scene.add(...this.landmarks,this.gate,this.train,boat,surface)
+    this.city.add(this.beacon)
+    this.city.add(...this.landmarks,this.gate,this.train,boat,surface)
     this.surface=surface
-    this.scenery=new Scenery(this.scene)
+    this.scenery=new Scenery(this.city)
     const hand=new Kit()
     hand.box(0,.91,0,.12,2.15,.1,0xc82929,light)
     this.hand=hand.bake()
@@ -45,7 +48,8 @@ export class World {
     this.landmarks[0].add(this.hand)
     this.lights=Object.fromEntries(Object.keys(events).map(id=>[id,eventLights(id)]))
     this.finish=finishLine()
-    this.scene.add(...Object.values(this.lights),this.finish)
+    this.city.add(...Object.values(this.lights))
+    this.scene.add(this.finish)
     this.scale=1
     this.time=0
     this.reset()
@@ -84,8 +88,6 @@ export class World {
     setAccent(uniforms.uAccent.value,menu?null:this.special)
     uniforms.uDistance.value=menu?80:offset
     uniforms.uPace.value=menu?0:speedRatio(player.speed)
-    this.finish.visible=!menu&&player.mode==='tour'&&distance>player.finish-132
-    this.finish.position.z=distance-player.finish
     const area=menu?1:sectionAt(distance,player.route)
     const next=menu?-1:sectionAt(distance+SECTION,player.route)
     for(let id=0;id<4;id++) {
@@ -112,16 +114,31 @@ export class World {
       this.beacon.scale.setScalar(5+2*Math.sin(this.time*10))
     }
   }
-  draw(player,dt,menu=false,shop=false) {
+  draw(player,dt,menu=false,shop=false,items=[]) {
     this.time+=dt
-    this.show.update(player,this.time,menu)
-    const offset=mod(player.distance,SECTION)
-    const blend=menu||player.finished?0:T.MathUtils.smoothstep(offset,restStart,SECTION)
-    this.sky.update(this.time,menu?null:player.zone,!menu&&player.street==='steam',dt,
-      menu?1:player.area,sectionAt(player.distance+SECTION,player.route),blend)
     uniforms.uTime.value=this.time
     const distance=menu?mod(this.time*6.3+14,SECTION):player.distance
-    this.updateStreet(distance,menu,player)
+    this.finish.visible=!menu&&player.lap&&distance>player.finish-132
+    this.finish.position.z=distance-player.finish
+    this.city.visible=!player.ruins
+    this.sky.back.visible=!player.ruins
+    if(player.ruins) {
+      this.ruins??=new RuinsScenery(this.scene)
+      this.ruins.root.visible=true
+      this.sky.birds.visible=false
+      this.ruins.update(player,distance,this.time,menu,items,this.sky)
+    } else {
+      if(this.ruins?.root.visible) {
+        this.ruins.root.visible=false
+        this.sky.set(this.sky.mode)
+      }
+      this.show.update(player,this.time,menu)
+      const offset=mod(player.distance,SECTION)
+      const blend=menu||player.finished?0:T.MathUtils.smoothstep(offset,restStart,SECTION)
+      this.sky.update(this.time,menu?null:player.zone,!menu&&player.street==='steam',dt,
+        menu?1:player.area,sectionAt(player.distance+SECTION,player.route),blend)
+      this.updateStreet(distance,menu,player)
+    }
     this.runner.update(player,dt)
     const cam=this.camera, t=this.time, aspect=cam.aspect
     const portrait=aspect<0.93
@@ -141,12 +158,12 @@ export class World {
     } else {
       const turn=player.lane*LANE-player.x
       const speedFov=1.1+5.2*speedRatio(player.speed)
-      const targetFov=player.dash?12:player.boost?9.5:player.flight?7:player.mini?-3:player.focus?-4:speedFov
+      const targetFov=player.dash||player.giant?12:player.boost?9.5:player.flight?7:player.mini?-3:player.focus?-4:speedFov
       this.fovBoost=damp(this.fovBoost,targetFov,player.focus?19:7,dt)
       this.shake=Math.max(0,this.shake-dt*3.45)
       this.roll=damp(this.roll,turn*0.029,13,dt)
       this.look=damp(this.look,player.x,14,dt)
-      this.lift=damp(this.lift,player.y*(player.flight?0.77:0.45)-player.land*0.2-(player.mini?0.63:0),12,dt)
+      this.lift=damp(this.lift,(player.giant?.53:0)+player.y*(player.flight?0.77:0.45)-player.land*0.2-(player.mini?0.63:0),12,dt)
       cam.fov=58+Math.max(0,1-aspect)*16+this.fovBoost
       const bump=this.shake*this.shake
       const z=6.1+Math.max(0,0.87-aspect)*5.6

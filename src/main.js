@@ -1,6 +1,7 @@
 import './style.css'
 import { World } from './game/world.js'
 import { Run, STEP, tier, approaching, tutorialCue } from './game/run.js'
+import { dailySeed, dailyStart } from './game/ruins.js'
 import { Meta } from './game/meta.js'
 import { loadout } from './game/shop.js'
 import { levels } from './game/events.js'
@@ -24,14 +25,16 @@ try {
   throw error
 }
 const props=new Props(world.scene)
+const preview=()=>({gear:loadout(profile),map:profile.map,
+  ruinsStart:profile.game==='daily'?dailyStart(dailySeed(profile.day.id)):profile.ruinsStart})
 const run=new Run((kind,message)=>{
-  meta.learn(kind)
+  if(!run.p.ruins) meta.learn(kind)
   audio.play(kind)
   ui.message(kind,message)
   effects.burst(kind,run.p,world.camera)
   if(kind==='hit'||kind==='crash') world.shake=kind==='hit'?0.63:1
   if(kind==='smash') world.shake=0.36
-},{gear:loadout(profile)})
+},preview())
 audio.mix(profile)
 world.weather(profile.mode)
 ui.set('title')
@@ -74,9 +77,10 @@ function action(name,value) {
     dirty=true
   } else if(['guide','shop','tasks','ranking','modes','settings'].includes(name)) {
     meta.refresh()
+    if(name==='ranking') ui.rankMap=profile.map
     ui.set(name,run.p)
     dirty=true
-  } else if(['category','period','board'].includes(name)) {
+  } else if(['category','period','board','rankMap'].includes(name)) {
     ui[name]=value
     ui.set(state,run.p)
   } else if(name==='equip'||name==='buy') {
@@ -86,12 +90,26 @@ function action(name,value) {
       dirty=true
       ui.set('shop')
     }
+  } else if(name==='map'||name==='swapRun'||name==='ruinsStart') {
+    meta.selectRoute(name==='ruinsStart'?name:'map',value)
+    if(name==='swapRun') {
+      if(profile.game==='timed'&&profile.day.timed) profile.game='endless'
+      return action('start')
+    }
+    run.reset(preview())
+    restartCamera()
+    ui.set(state,run.p)
+    dirty=true
   } else if(name==='theme'||name==='startArea') {
     meta.selectRoute(name,value)
     ui.set('modes')
   } else if(['game','level','risk'].includes(name)) {
     if(name==='level'&&levels[value].unlock>profile.all.distance) return
     profile[name]=name==='risk'?!profile.risk:value
+    if(name==='game'&&profile.map==='ruins') {
+      run.reset(preview())
+      dirty=true
+    }
     meta.save()
     ui.set('modes')
   } else if(name==='finish'&&(state==='paused'||state==='revive')) {
@@ -105,7 +123,7 @@ function action(name,value) {
   } else if(name==='start'||name==='title') {
     if(state==='playing'||state==='revive'||state==='paused') return
     if(name==='start'&&state==='modes'&&$('seed')&&!$('seed').reportValidity()) return
-    const options=name==='start'?meta.begin(new Date(),profile.game==='endless'?ui.seed:undefined):{gear:loadout(profile)}
+    const options=name==='start'?meta.begin(new Date(),profile.game==='endless'?ui.seed:undefined):preview()
     if(!options) return ui.set('modes')
     run.reset(options)
     restartCamera()
@@ -214,7 +232,7 @@ function frame(now) {
         if(run.p.revived) settle()
         else { meta.refresh();ui.set('revive',run.p) }
       }
-    } else audio.rhythm(run.p.speed,tier(run.p),run.p.area)
+    } else audio.rhythm(run.p.speed,tier(run.p),run.p.area,run.p.ruins)
     ui.refresh(run.p,dt)
   }
   if(animating||ticking||dirty) {
@@ -222,9 +240,9 @@ function frame(now) {
     const delta=animating?dt:ticking?dt*p.scale:0
     const danger=ticking?approaching(p,run.items):null
     const cue=tutorialCue(p,danger,run.items,profile.tutorial)
-    ui.prompt(p,cue)
-    props.update(menu?noItems:run.items,p.distance,world.time,p.x,cue,p.street==='steam')
-    world.draw(p,delta,menu,ui.state==='shop')
+    ui.prompt(p,cue,danger)
+    props.update(menu?noItems:run.items,p.distance,p.ruins?p.time:world.time,p.x,cue,p.street==='steam',p.ruins)
+    world.draw(p,delta,menu,ui.state==='shop',menu?noItems:run.items)
     effects.draw(p,world.time,delta,profile.mode,menu,world.camera,cue?null:danger,run.items,world.runner)
     dirty=false
     $('boot').hidden=true

@@ -1,4 +1,6 @@
 import { themes, routeFor } from './route.js'
+import { biomes, artifacts, dailySeed, paceModes } from './ruins.js'
+import { dishes } from './market.js'
 import { modes, levels } from './events.js'
 import { catalog, defaultGear, loadout, shopAction } from './shop.js'
 import { awardMissions } from './missions.js'
@@ -7,7 +9,8 @@ const key='wuhan-parkour-v2'
 export const dailyGifts=[30,35,40,45,50,60,100]
 const dayNumber=date=>Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000
 const amount=value=>Number.isSafeInteger(value)&&value>=0?value:0
-const boardKey=player=>player.mode==='endless'?`${player.level}${player.risk?'-risk':''}`:player.mode
+const recordModes={...modes,...paceModes}
+const boardKey=player=>(player.map==='ruins'?'ruins-':'')+(player.mode==='endless'?`${player.level}${player.risk?'-risk':''}`:player.mode)
 export const revivePrice=profile=>20+profile.day.revives*10
 export const balance=(profile,player)=>profile.wallet+player.coins-player.spent
 export const nextLevel=profile=>Object.values(levels).find(level=>level.unlock>profile.all.distance)
@@ -15,14 +18,16 @@ export const nextLevel=profile=>Object.values(levels).find(level=>level.unlock>p
 function defaults() {
   return {...defaultGear(),wallet:0,badges:0,score:0,distance:0,mode:0,muted:false,bgm:45,sfx:85,
     game:'endless',theme:'all',startArea:0,level:'normal',risk:false,day:{},week:{},all:{distance:0},streak:0,lastSeen:0,
+    map:'wuhan',ruinsStart:0,ruinsBest:0,ruinsDistance:0,ruinsTop:[],ruinsWeekly:[],ruinsWon:false,
+    biomes:[],relics:[],artifacts:[],discovered:[],
     tutorial:{},top:[],weekly:[],ghosts:{},tourWon:false}
 }
 
 function load(storage) {
   const profile=defaults()
   const saved=JSON.parse(storage.getItem(key)??storage.getItem('wuhan-parkour-v1')??'{}')
-  for(const field of ['wallet','badges','score','distance','lastSeen','streak']) profile[field]=amount(saved[field])
-  for(const field of ['muted','risk','tourWon']) profile[field]=saved[field]===true
+  for(const field of ['wallet','badges','score','distance','ruinsBest','ruinsDistance','lastSeen','streak']) profile[field]=amount(saved[field])
+  for(const field of ['muted','risk','tourWon','ruinsWon']) profile[field]=saved[field]===true
   for(const field of ['bgm','sfx']) if(Number.isFinite(saved[field])) profile[field]=Math.min(100,amount(saved[field]))
   if([0,1,2].includes(saved.mode)) profile.mode=saved.mode
   for(const name of ['day','week','all']) {
@@ -30,9 +35,15 @@ function load(storage) {
       if(Number.isSafeInteger(value)||typeof value==='boolean') profile[name][field]=value
     }
   }
+  if(saved.map==='ruins') profile.map='ruins'
+  if(Number.isInteger(saved.ruinsStart)&&biomes[saved.ruinsStart]) profile.ruinsStart=saved.ruinsStart
+  const ids=biomes.map((_,i)=>i)
+  for(const [key,valid] of Object.entries({biomes:ids,relics:ids,artifacts:Object.keys(artifacts),discovered:Object.keys(dishes)})) {
+    if(Array.isArray(saved[key])) profile[key]=valid.filter(id=>saved[key].includes(id))
+  }
   if(typeof saved.theme==='string'&&Object.hasOwn(themes,saved.theme)) profile.theme=saved.theme
   profile.startArea=routeFor(profile.theme,saved.startArea)[0]
-  if(Object.hasOwn(modes,saved.game)) profile.game=saved.game
+  if(Object.hasOwn(profile.map==='ruins'?recordModes:modes,saved.game)) profile.game=saved.game
   if(Object.hasOwn(levels,saved.level)&&levels[saved.level].unlock<=profile.all.distance) profile.level=saved.level
   for(const [id,item] of Object.entries(catalog)) {
     const rank=amount(saved.ranks?.[id])
@@ -41,8 +52,8 @@ function load(storage) {
   }
   for(const action of ['turn','jump','slide']) profile.tutorial[action]=!!saved.tutorial?.[action]
   profile.tutorial.started=!!(saved.tutorial?.started||profile.distance||profile.score||saved.top?.length)
-  for(const name of ['top','weekly']) {
-    if(Array.isArray(saved[name])) profile[name]=saved[name].filter(entry=>entry&&Object.hasOwn(modes,entry.mode)&&
+  for(const name of ['top','weekly','ruinsTop','ruinsWeekly']) {
+    if(Array.isArray(saved[name])) profile[name]=saved[name].filter(entry=>entry&&Object.hasOwn(recordModes,entry.mode)&&
       Object.hasOwn(levels,entry.level)&&Number.isFinite(entry.score)&&Number.isFinite(entry.distance)).slice(0,10)
   }
   for(const [id,ghost] of Object.entries(saved.ghosts??{})) {
@@ -53,7 +64,7 @@ function load(storage) {
 
 export function ghostHint(profile,player) {
   const ghost=profile.ghosts[boardKey(player)]
-  if(!ghost) return ''
+  if(!ghost||player.mode==='daily'&&ghost.seed!==player.seed) return ''
   const second=Math.floor(player.elapsed), trace=ghost.trace
   if(player.distance>ghost.distance) return '超越最远纪录！'
   if(second+1>=trace.length) return `距纪录 ${Math.ceil(ghost.distance-player.distance)}m`
@@ -80,6 +91,7 @@ export class Meta {
     if(profile.week.id!==monday) {
       profile.week={id:monday}
       profile.weekly=[]
+      profile.ruinsWeekly=[]
     }
     if(profile.day.id!==today) {
       profile.streak=profile.day.id===today-1?profile.streak%7+1:1
@@ -105,7 +117,12 @@ export class Meta {
   }
   selectRoute(field,value) {
     const p=this.data
-    if(field==='theme'&&Object.hasOwn(themes,value)) {
+    if(field==='map'&&['ruins','wuhan'].includes(value)) {
+      p.map=value
+      if(value==='wuhan'&&p.game==='daily') p.game='endless'
+    } else if(field==='ruinsStart'&&Number.isInteger(Number(value))&&biomes[Number(value)]) {
+      p.ruinsStart=Number(value)
+    } else if(field==='theme'&&Object.hasOwn(themes,value)) {
       p.theme=value
       p.startArea=routeFor(value,p.startArea)[0]
     } else if(field==='startArea'&&themes.all.stops.includes(Number(value))) {
@@ -121,11 +138,12 @@ export class Meta {
       if(profile.day.timed) return null
       profile.day.timed=true
     }
-    const tutorial=!profile.tutorial.started
-    profile.tutorial.started=true
+    if(profile.game==='daily') seed=dailySeed(profile.day.id)
+    const tutorial=profile.map==='wuhan'&&!profile.tutorial.started
+    if(tutorial) profile.tutorial.started=true
     if(tutorial||profile.game==='timed') this.save()
     this.notices=[]
-    return {mode:profile.game,theme:profile.theme,startArea:profile.startArea,level:profile.level,risk:profile.risk,gear:loadout(profile),weekend:this.weekend,seed,tutorial}
+    return {map:profile.map,ruinsStart:profile.ruinsStart,mode:profile.game,theme:profile.theme,startArea:profile.startArea,level:profile.level,risk:profile.risk,gear:loadout(profile),weekend:this.weekend,seed,tutorial}
   }
   learn(action) {
     if(action==='drop') action='slide'
@@ -148,7 +166,9 @@ export class Meta {
     this.refresh(date)
     const profile=this.data, feedback=[], old=profile.wallet
     const score=Math.floor(player.score), distance=Math.floor(player.distance)
-    const best=score>profile.score
+    const ruins=player.map==='ruins'
+    const high=ruins?'ruinsBest':'score', far=ruins?'ruinsDistance':'distance', won=ruins?'ruinsWon':'tourWon'
+    const best=score>profile[high]
     profile.wallet=balance(profile,player)
     profile.badges+=player.badges
     if(!profile.day.first) {
@@ -156,23 +176,34 @@ export class Meta {
       profile.wallet+=50
       feedback.push('每日首局 +50')
     }
-    if(player.mode==='tour'&&player.finished&&!profile.tourWon) {
-      profile.tourWon=true
+    if(player.mode==='tour'&&player.finished&&!profile[won]) {
+      profile[won]=true
       profile.wallet+=200
       feedback.push('巡礼首通 +200')
     }
+    for(const key of ['biomes','relics','artifacts','discovered']) {
+      const found=key==='discovered'?Object.keys(dishes).filter(id=>player.breakfast[id]):player[key]
+      for(const id of found) if(!profile[key].includes(id)) profile[key].push(id)
+    }
     awardMissions(profile,player,feedback)
-    profile.score=Math.max(profile.score,score)
-    profile.distance=Math.max(profile.distance,distance)
-    const {mode,level,seed,risk}=player
-    const entry={score,distance,mode,level,risk,seed,coins:player.coins,day:profile.day.id}
-    for(const list of [profile.top,profile.weekly]) {
+    profile[high]=Math.max(profile[high],score)
+    profile[far]=Math.max(profile[far],distance)
+    const {map,mode,level,seed,risk}=player
+    const today=mode==='daily'&&seed===dailySeed(profile.day.id)
+    if(today&&score>(profile.day.ruinsBest??0)) {
+      profile.day.ruinsBest=score
+      feedback.push('今日奇境新高 '+score)
+    }
+    const entry={map,score,distance,mode,level,risk,seed,coins:player.coins,day:profile.day.id}
+    for(const list of ruins?[profile.ruinsTop,profile.ruinsWeekly]:[profile.top,profile.weekly]) {
       list.push(entry)
       list.sort((first,second)=>second.score-first.score||second.distance-first.distance)
       list.splice(10)
     }
     const id=boardKey(player)
-    if(distance>(profile.ghosts[id]?.distance??0)) profile.ghosts[id]={distance,trace:player.trace.slice()}
+    const ghost=profile.ghosts[id]
+    if((mode!=='daily'||today)&&(distance>(ghost?.distance??0)||today&&seed!==ghost?.seed))
+      profile.ghosts[id]={distance,seed,trace:player.trace.slice()}
     player.settled={best,feedback,income:profile.wallet-old}
     this.save()
     return player.settled

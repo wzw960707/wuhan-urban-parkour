@@ -241,6 +241,12 @@ export class Runner {
       fragmentShader:`uniform float strength; varying float rim;
         void main(){ gl_FragColor=vec4(.24,.84,1.,strength*(.04+.86*rim*rim)); }`
     }))
+    const wings=new Kit()
+    for(const s of [-1,1]) for(let i=0;i<6;i++) {
+      wings.beam([s*.22,1.28,.15],[s*(2.13-i*.18),1.92-i*.2,.55],.15,.09,i%2?0xffffac:0x96ffff,light)
+    }
+    this.wings=wings.bake()
+    this.group.add(this.wings)
     scene.add(this.shadow,this.guard)
     this.reset()
   }
@@ -261,7 +267,10 @@ export class Runner {
     const j=this.jump=damp(this.jump,p.y>0?1:0,18,dt)
     const s=this.slide=damp(this.slide,p.slide>0?1:0,p.slide?31:18,dt)
     const d=this.sprint=damp(this.sprint,p.dash||p.boost?1:0,12,dt)
-    this.group.scale.setScalar(p.mini?0.54:1)
+    this.group.scale.setScalar(p.mini?.54:p.giant?1.46:1)
+    this.wings.visible=p.ruins&&!!p.flight
+    if(this.wings.visible) this.wings.scale.y=1+.077*Math.sin(p.time*8)
+    this.shadow.visible=!p.overGap
     const turn=clamp((p.lane*LANE-p.x)*0.33,-0.55,0.55)
     this.lean=damp(this.lean,-turn,17,dt)
     this.group.position.set(p.x,p.y,0)

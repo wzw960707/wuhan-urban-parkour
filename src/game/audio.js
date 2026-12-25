@@ -1,3 +1,5 @@
+import { scoreRuins, offsets } from './ruinsMusic.js'
+
 const bass=[110,130.81,98,146.83]
 const pentatonic=[293.66,329.63,369.99,440,493.88,587.33]
 const plucks=[0,2,4,3,1,3,5,2]
@@ -68,23 +70,29 @@ export class AudioFX {
     this.duck.gain.setTargetAtTime(running?1:0,now,0.025)
     if(running) this.nextBeat=Math.max(this.nextBeat,now)
   }
-  rhythm(speed,stage,area=0) {
+  rhythm(speed,stage,area=0,ruins=false) {
     if(!this.ctx||this.muted||!this.bgm||this.ctx.state!=='running') return
     // Change instrumentation on the next subdivision without breaking
     // the tempo ramp, even when the runner crosses a boundary mid-bar.
-    if(this.area!==area) {
+    if(this.area!==area||this.ruins!==ruins) {
+      this.ruins=ruins
       this.area=area
       this.beat=0
     }
     const now=this.ctx.currentTime
-    const bpm=Math.min(166,108+tempoOffsets[area]+(speed-15)*2.12+stage*4)
+    const bpm=Math.min(166,108+(ruins?offsets:tempoOffsets)[area]+(speed-15)*2.12+stage*4)
     this.nextBeat=Math.max(this.nextBeat,now)
     while(this.nextBeat<now+0.08) {
       this.tempo+=(bpm-this.tempo)*0.17
       const tick=this.beat++%64, delay=this.nextBeat-now
       const bar=Math.floor(tick/16), step=tick%16
-      const note=area>=4?roots[area-4][bar]:area===2?pentatonic[bar]/4:bass[bar]
       const play=(from,to,duration,gain,type,offset=0)=>this.voice(from,to,duration,gain,type,delay+offset,this.music)
+      if(ruins) {
+        scoreRuins(play,area,bar,step,stage)
+        this.nextBeat+=15/this.tempo
+        continue
+      }
+      const note=area>=4?roots[area-4][bar]:area===2?pentatonic[bar]/4:bass[bar]
       if(tick%4===0&&(!airy.has(area)||tick%8===0)) play(140,42,0.24,airy.has(area)?0.36:0.76,'sine')
       if(area===0) {
         // 江汉路 · walking bass and short, slightly late offbeat chords
@@ -221,6 +229,20 @@ export class AudioFX {
     }
     const v=(...args)=>this.voice(...args)
     switch(name) {
+      case 'heartbeat':
+        v(102,41,.27,.91);v(94,39,.23,.67,'sine',.144)
+        v(277,114,.4,.29,'noise')
+        break
+      case 'rumble': v(193,52,.92,.66,'noise');v(84,35,.56,.36);break
+      case 'arm': v(380,660,.13,.21,'triangle');v(510,790,.12,.21,'triangle',.3);break
+      case 'titan': v(69,143,.78,.51,'triangle');v(650,97,.6,.6,'noise');break
+      case 'hourglass': v(970,157,.84,.34);break
+      case 'feather': case 'rune':
+        v(220,927,.49,.44);v(1200,4100,.53,.19,'noise')
+        break
+      case 'chest': case 'fragment': case 'escape':
+        for(const [i,f] of [440,660,880,1320].entries()) v(f,f,.49,.36,'sine',i*.071)
+        break
       case 'coin': {
         const note=bells[this.coinStep]
         v(note,note,0.19,0.215)

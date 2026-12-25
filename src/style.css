@@ -367,3 +367,54 @@ button.selected:disabled {opacity:1}
 @media(max-width:360px) {
   .route-picker .stops .chip {padding-left:.28em}
 }
+
+/* Two world tabs share the same visual language on the title and route panel. */
+.worlds {display:flex;gap:.62em;margin:.14em 0 1em;width:100%}
+.worlds button {display:flex;flex:1;gap:.72em;border:1px solid #b0ceff67;border-radius:12px;background:linear-gradient(125deg,#11284bf0,#141933ed);padding:.54em .4em;text-align:left;font-size:1.02em;font-weight:850;line-height:1.36;letter-spacing:.045em}
+.worlds svg {color:#ffca6f;width:2em;height:2em}
+.worlds small {display:block;font:700 .66em/1.45 Arial;color:#d3ddfa;letter-spacing:.14em}
+.worlds button[data-value=ruins] svg {color:#72ffdc}
+.worlds button[aria-pressed=true] {border-color:#ffcb74;background:linear-gradient(114deg,#9b4523,#47243a);box-shadow:inset 0 -3px #ffad4a}
+.worlds button[data-value=ruins][aria-pressed=true] {border-color:#66ffdd;background:linear-gradient(114deg,#096469,#183654);box-shadow:inset 0 -3px #5ae9c2}
+.worlds button:hover {filter:brightness(1.23)}
+#map-picker {width:88%}
+#map-picker button {font-size:clamp(12px,3.5cqw,22px)}
+#game[data-map=ruins] #brand {color:#baffee;letter-spacing:.44em}
+#game[data-map=ruins] #logo {filter:hue-rotate(135deg)}
+#game[data-map=ruins] .primary:before {background:linear-gradient(110deg,#06bfa2,#037991);box-shadow:inset 0 2px #6dffd9,inset 0 -3px #0a597f,0 6px 22px #19ffd32b}
+#game[data-map=ruins] #location [data-icon],#game[data-map=ruins] #records [data-icon] {color:#82ffe5}
+#game[data-map=ruins] #hud {--tint:#6affde}
+.mythic .stops {grid-template-columns:repeat(2,minmax(0,1fr))}
+.mythic .chip {font-size:clamp(11px,3.47cqw,15px);min-height:40px}
+.daily {display:flex;align-items:center;gap:.75em;justify-content:center;padding:0 0 .9em}
+.daily small {color:#ffdc91}
+.daily button,.swap {background:#362457;color:#f9dfff;border-color:#bd8af1}
+.swap {width:100%;margin-top:.7em}
+.atlas {margin:.85em 0;background:#0a1f35;border-radius:12px;padding:.63em .27em;border:1px solid #71ead84a}
+.atlas summary {cursor:pointer;font-weight:bold;color:#89fbe6;line-height:1.65}
+.atlas small {display:block;color:#ffe1a7}
+.atlas h3 {font-size:1em;color:#bfefff}
+.collection {display:grid;grid-template-columns:1fr 1fr;gap:.42em;margin-bottom:.9em;text-align:left}
+.collection span {font-size:.94em;background:#19304d;border-radius:7px;padding:.47em;color:#b2bfd2}
+.collection .found {color:#93ffe3;background:#0d474b}
+@media(min-aspect-ratio:93/100) {
+  #splash {width:min(45vw,69vh)}
+  #hub {margin-top:3.3cqw}
+  .earnings {margin-top:2.9cqw}
+}
+@media(max-aspect-ratio:93/100) {
+  #map-picker {width:100%}
+  #map-picker button {font-size:clamp(12px,4cqw,21px)}
+  #map-picker .worlds {margin-bottom:.56em}
+}
+@media(max-height:610px) and (min-aspect-ratio:93/100) {
+  #splash {width:min(55vw,76vh)}
+  #map-picker .worlds {margin-bottom:.47em}
+  #map-picker button {padding:.36em;font-size:clamp(10px,3.25cqw,14px)}
+}
+@media(max-height:450px) and (min-aspect-ratio:93/100) {
+  #english,#map-picker small {display:none}
+  #splash {top:55%;width:min(52vw,78vh)}
+  #hub {margin-top:1.25cqw}
+  #sections button {min-height:27px}
+}
