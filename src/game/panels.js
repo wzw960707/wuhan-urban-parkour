@@ -30,8 +30,9 @@ export function shopPanel(profile,category) {
   for(const [id,item] of Object.entries(catalog)) {
     if(item.group!==category) continue
     const rank=profile.ranks[id], equipped=profile.equipped[category]===id
-    const account=category==='skin'?'badges':'wallet', price=priceFor(profile,id)
-    const unit=category==='skin'?'徽章':currency(profile)
+    const badges=category==='skin'||item.badges
+    const account=badges?'badges':'wallet', price=priceFor(profile,id)
+    const unit=badges?'徽章':currency(profile)
     const cost=`${price} ${unit}`
     const gap=price-profile[account]
     let buttons=rank&&category!=='power'?chip('equip',id,equipped?'已装备':'装备',equipped,equipped):''
@@ -147,7 +148,7 @@ export function rankPanel(profile,board,map=profile.map,filter='all') {
   const best=Math.max(0,...entries.map(entry=>entry.distance))
   const html=mapPicker(map,'rankMap')+atlas({...profile,map})+tabs('board',{top:'总榜 · 前十',weekly:'周榜 · 前十'},board)+
     tabs('rankMode',filters,filter)
-  const records=entries.map((entry,index)=>row(`${index+1}. ${ruins?'奇境':'江城'} · ${modeName(entry.mode,entry.level,entry.risk)}`,`${integer(entry.distance)}m · 种子 ${entry.seed>>>0}`,`${integer(entry.score)} 分`)).join('')
+  const records=entries.map((entry,index)=>row(`${index+1}. ${ruins?'奇境':'江城'} · ${modeName(entry.mode,entry.level,entry.risk)}${entry.rule?' · '+rules[entry.rule].name:''}`,`${integer(entry.distance)}m · 种子 ${entry.seed>>>0}`,`${integer(entry.score)} 分`)).join('')
   const goals=targets[map].map(([name,distance])=>{
     const reached=best>=distance
     return `<div class="target${reached?' reached':''}"><span>NPC 靶子</span><b>${name}</b><strong>${integer(distance)} m</strong><small>${reached?'✓ 已追上':`差 ${integer(distance-best)} m`}</small></div>`

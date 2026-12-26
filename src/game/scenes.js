@@ -8,7 +8,7 @@ import { lake, lakeside, meadow, pasture } from './parks.js'
 import { zoo, zooShow } from './zoo.js'
 import { canyon, gondola } from './canyon.js'
 import { fairground, carnival } from './rides.js'
-import { underpass, routeSigns } from './zones.js'
+import { underpass, routeSigns, threshold } from './zones.js'
 import { areas, SECTION, TILE, sectionAt, indoors, mod } from './route.js'
 
 const builders=[street,bridgeTile,hill,modern,metro,terminal,palace,lake,zoo,meadow,canyon,fairground]
@@ -30,6 +30,13 @@ export class Scenery {
   constructor(scene) {
     this.scene=scene
     this.templates=variants.map((count,id)=>Array.from({length:count},(_,v)=>tile(id,v)))
+    for(const kind of ['bridge','palace','grove']) {
+      const k=new Kit()
+      k.panel(0,0,-TILE/2,10.44,TILE,roads[kind==='palace'?6:kind==='grove'?7:1],0xffffff,0,-PI/2,0,1,2)
+      const block=k.bake()
+      block.add(threshold(kind))
+      this.templates[kind]=[block]
+    }
     this.signs=routeSigns()
     this.accents=[2,7,11].map(vignette)
     scene.add(...this.signs,...this.accents.map(a=>a.group))
@@ -60,11 +67,13 @@ export class Scenery {
         const id=menu?1:sectionAt(Math.max(i,0)*TILE,route)
         const slot=mod(i,step)
         const type=!menu&&i>=0&&slot===step-1?areas.length+Number(indoors(id)):id
-        const count=variants[type]
+        const dest=sectionAt((i+1)*TILE,route)
+        const style=type<areas.length?type:dest===1?'bridge':[2,6].includes(dest)?'palace':dest>=7?'grove':type
+        const count=this.templates[style].length
         const variant=count===3&&slot===2?2:slot%Math.min(count,2)
-        const key=type*3+variant
+        const key=style+'-'+variant
         if(!this.pool.has(key)) this.pool.set(key,[])
-        block=this.pool.get(key).pop()??this.templates[type][variant].clone()
+        block=this.pool.get(key).pop()??this.templates[style][variant].clone()
         block.userData={key,type}
         this.scene.add(block)
         this.blocks.set(i,block)

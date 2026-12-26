@@ -56,6 +56,30 @@ export function routeSigns() {
   })
 }
 
+export function threshold(kind) {
+  const k=new Kit(), palace=kind==='palace', bridge=kind==='bridge'
+  const stone=palace?0xb9271c:bridge?0x2d496e:0x387473
+  const trim=palace?0xffbd44:bridge?0xffecbc:0xaafbc2
+  for(const s of [-1,1]) {
+    k.box(s*4.74,.47,-20,.21,.9,40,stone)
+    k.box(s*4.74,.94,-20,.24,.09,40,trim,light)
+    for(let i=0;i<5;i++) {
+      const z=-i*8
+      const height=bridge?7.8-i*1.55:palace?8:6.9
+      k.tube(s*4.75,height/2,z,.22,.27,height,stone)
+      k.tube(s*4.75,height-.29,z,.32,.32,.22,trim,light)
+      k.panel(s*4.75,height-.25,z,2,3,glow,trim)
+      if(palace) {
+        k.box(0,7.82,z,9.66,.61,.43,stone)
+        for(let j=0;j<8;j++) k.box(s*(.31+j*.57),7.71,z+.25,.35,.35,.19,trim,light,0,0,PI/4)
+        k.box(s*4.56,4,z-3.9,.22,7,7.2,0x861512)
+        for(let h=1;h<7;h++) k.box(s*4.4,h,z-4,.14,.06,7.8,trim)
+      } else if(!bridge||!i) k.beam([s*4.75,height,z],[0,height+1.63,z],.28,.26,stone)
+    }
+  }
+  return k.bake()
+}
+
 export function underpass(k,station=false) {
   k.box(0,7.96,-20,18,0.56,40,0x1c273e)
   k.box(0,7.92,0,12.2,1.42,0.55,0x183c54)

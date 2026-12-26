@@ -38,7 +38,7 @@ const noise=`
 const sky=`
   varying vec3 ray;
   uniform vec3 top,horizon;
-  uniform float a,b,blend;
+  uniform float a,b,blend,eclipse;
   ${noise}
   vec3 skyLight(float id,vec2 p,float cloud){
     vec3 tint=vec3(.0);
@@ -88,6 +88,15 @@ const sky=`
     vec3 base=mix(horizon,top,smoothstep(-.09,.42,p.y));
     vec3 fx=skyLight(a,p,cloud);
     if(blend>0.) fx=mix(fx,skyLight(b,p,cloud),blend);
+    if(eclipse>.5) {
+      vec2 sun=p-vec2(.16,.172);
+      float r=length(sun);
+      float veil=abs(p.y-.22-.1*sin(p.x*11.+t*1.9)-.032*cos(p.x*24.+t));
+      base=mix(base,vec3(.31,.018,.087),.48);
+      fx+=vec3(.08,.76,.66)*exp(-veil*19.)*cloud;
+      fx+=vec3(1.7,.21,.045)*exp(-abs(r-.083)*70.);
+      fx=mix(-base+.012,fx,smoothstep(.073,.079,r));
+    }
     gl_FragColor=vec4(max(vec3(.005),base+fx),1.);
     #include <colorspace_fragment>
   }
@@ -171,7 +180,7 @@ function dust(shared) {
 
 export class MythicSky {
   constructor(parent) {
-    const uniforms=this.uniforms={grain:{value:turbulence()},t:{value:0},a:{value:0},b:{value:0},blend:{value:0},
+    const uniforms=this.uniforms={eclipse:{value:0},grain:{value:turbulence()},t:{value:0},a:{value:0},b:{value:0},blend:{value:0},
       top:{value:new T.Color()},horizon:{value:new T.Color()},travel:{value:0},resolution:{value:0}}
     const sphere=new T.Mesh(new T.SphereGeometry(186,48,24),new T.ShaderMaterial({
       uniforms,depthWrite:false,side:T.BackSide,fragmentShader:sky,

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { canvas, mapped, random, PI } from './geometry.js'
+import { canvas, mapped, random, PI, matteStone, glassGloss, paintedMetal, curveMaterial } from './geometry.js'
 import { LANE, TILE } from './route.js'
 
 // Basalt, blue ice, sandstone, sunlit marble, nacre and interlocking bronze
@@ -90,7 +90,8 @@ function surface(c,w,h,id) {
 }
 
 export function makePaving(id,time) {
-  const mat=mapped(canvas(768,768,(...args)=>surface(...args,id)),{repeat:true,lit:true})
+  const preset=[2,5,6].includes(id)?glassGloss:id===7?paintedMetal:matteStone
+  const mat=mapped(canvas(768,768,(...args)=>surface(...args,id)),{repeat:true,lit:true,preset})
   mat.vertexColors=false
   mat.onBeforeCompile=shader=>{
     shader.uniforms.clock=time
@@ -111,7 +112,7 @@ export function makePaving(id,time) {
       if(stone==7.) diffuseColor.rgb+=vec3(.18,.05,.36)*pow(shaft,8.);
     `)
   }
-  return mat
+  return curveMaterial(mat)
 }
 
 // A sliding window of five tiles. Rewrite the vertex range only when a
@@ -119,9 +120,9 @@ export function makePaving(id,time) {
 export class Causeway extends T.Mesh {
   constructor(material) {
     const geo=new T.BufferGeometry()
-    // Three lanes + up to two extra spans for two rows crossing a tile.
-    geo.setAttribute('position',new T.BufferAttribute(new Float32Array(6*6*3),3))
-    geo.setAttribute('uv',new T.BufferAttribute(new Float32Array(6*6*2),2))
+    // Eight strips per lane plus room for both lips of every gap.
+    geo.setAttribute('position',new T.BufferAttribute(new Float32Array(32*6*3),3))
+    geo.setAttribute('uv',new T.BufferAttribute(new Float32Array(32*6*2),2))
     // Dynamic strips are horizontal, including both sides of a cut.
     // Provide the normal explicitly for the PBR and normal map shaders.
     const normals=new T.BufferAttribute(new Float32Array(geo.attributes.position.count*3),3)
@@ -144,8 +145,11 @@ export class Causeway extends T.Mesh {
     const strip=(lane,a,b)=>{
       if(a>=b) return
       const x=(lane-.5)*LANE
-      vertex(x,a);vertex(x+LANE,a);vertex(x,b)
-      vertex(x,b);vertex(x+LANE,a);vertex(x+LANE,b)
+      for(let start=a;start<b;start+=5) {
+        const end=Math.min(b,start+5)
+        vertex(x,start);vertex(x+LANE,start);vertex(x,end)
+        vertex(x,end);vertex(x+LANE,start);vertex(x+LANE,end)
+      }
     }
     for(let lane=-1;lane<=1;lane++) {
       let cursor=0

@@ -248,6 +248,12 @@ export class AudioFX {
     }
     const v=(...args)=>this.voice(...args)
     switch(name) {
+      case 'perfect':
+        v(1640,1980,.1,.44,'sine');v(2610,2580,.25,.25,'sine',.035);v(188,41,.12,.42);break
+      case 'grind': case 'railTurn':
+        v(950,2500,.19,.31,'noise');v(1290,810,.22,.14,'triangle');break
+      case 'feastBeat': v(141,49,.13,.38);v(810,193,.086,.13,'noise');break
+      case 'boss': case 'sweep': v(119,59,.45,.45,'triangle');v(75,39,.51,.33,'sine',.22);break
       case 'heartbeat':
         v(102,41,.27,.62);v(94,39,.23,.43,'sine',.144)
         v(277,114,.4,.16,'noise')
@@ -283,7 +289,7 @@ export class AudioFX {
         for(const [index,pitch] of [523,659,784].entries()) v(pitch,pitch,0.24,0.33,'triangle',index*0.07)
         break
       case 'slow': case 'cancel': v(680,124,0.48,0.44);break
-      case 'bomb': v(140,36,0.5,0.78);v(2300,91,0.5,0.75,'noise');break
+      case 'finisher': case 'counter': case 'bomb': v(140,36,0.5,0.78);v(2300,91,0.5,0.75,'noise');break
       case 'hit': v(940,335,0.29,0.29);v(1400,620,0.2,0.18,'sine',0.04);v(164,52,0.31,0.57);break
       case 'smash': v(186,42,0.28,0.59,'triangle');v(2070,175,0.25,0.61,'noise');break
       case 'crash':

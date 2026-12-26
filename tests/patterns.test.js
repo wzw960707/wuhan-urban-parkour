@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { generateSection } from '../src/game/events.js'
 import { ruinSection, ruinObstacle } from '../src/game/ruins.js'
-import { pieces, waveAt } from '../src/game/patterns.js'
+import { pieces, waveAt, gateChoices } from '../src/game/patterns.js'
 import { Run, tutorialCue } from '../src/game/run.js'
 import { Meta } from '../src/game/meta.js'
 import { AudioFX } from '../src/game/audio.js'
@@ -65,8 +65,10 @@ test('高空币需跳跃，奖励包、追踪灯笼和集齐碎片后的挑战�
 })
 
 test('补给门按穿过的目标道只结算一次，强磁力不提前移走路标，重开清空',()=>{
+  let seed=0
+  while(gateChoices(seed,1).map(c=>c.id).join()!=='dodgeBoost,shield,magnetBoost') seed++
   for(const map of ['ruins','wuhan']) for(const lane of [-1,0,1]) {
-    const run=new Run(undefined,{map}), p=run.p
+    const run=new Run(undefined,{map,seed}), p=run.p
     Object.assign(p,{lane,distance:387.95})
     run.next=Infinity
     run.items=[]

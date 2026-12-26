@@ -30,7 +30,7 @@ svg {display:block;width:1.34em;height:1.34em;flex:none}
 #records small {font-size:.67em}
 #records i,.top-score i {width:1px;height:1.22em;background:#ffffff49;margin:0 .7em}
 #tools {right:var(--left);gap:12px;z-index:5;font-size:clamp(14px,1.06vw,20px)}
-.tool {height:100%;aspect-ratio:1;border:var(--line);border-radius:50%;background:var(--panel);backdrop-filter:blur(12px)}
+.tool {height:100%;aspect-ratio:1;border:var(--line);border-radius:50%;background:var(--panel);box-shadow:inset 0 1px 0 #ffffff38,0 3px 10px #0003}
 .tool>svg {width:1.46em;height:1.46em}
 #atmosphere {aspect-ratio:auto;border-radius:40px;padding:0 1.14em;font-weight:700;gap:.65em}
 #atmosphere svg:first-child {color:#ffbc47}
@@ -68,7 +68,7 @@ kbd+kbd {margin-left:.29em}
 }
 /* In-game instruments */
 #hud {font-size:clamp(14px,1.06vw,20px);font-weight:bold;text-shadow:0 2px 4px #09122dbb}
-.top-score,#dash,#route,#speed {position:absolute;background:var(--panel);backdrop-filter:blur(12px);border:var(--line);border-radius:18px}
+.top-score,#dash,#route,#speed {position:absolute;background:var(--panel);box-shadow:inset 0 1px 0 #ffffff38,0 3px 10px #0003;border:var(--line);border-radius:18px}
 .top-score {left:var(--left);top:var(--top);display:flex;gap:.44em;align-items:center;padding:.64em 1em;min-width:15.5em}
 .top-score small {display:block;color:#d4e0f4;font-size:.83em;letter-spacing:.09em}
 .top-score strong,#speed strong {font:italic 900 1.64em Arial,sans-serif}
@@ -90,7 +90,7 @@ kbd+kbd {margin-left:.29em}
 .meter {height:8px}
 #speed {right:var(--left);font-style:italic}
 /* Dialogs */
-#overlay {z-index:3;background:#040c2287;display:grid;place-items:center;backdrop-filter:blur(6px);padding:calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));overflow:auto;touch-action:pan-y}
+#overlay {z-index:3;background:#040c2287;display:grid;place-items:center;padding:calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));overflow:auto;touch-action:pan-y}
 .dialog {position:relative;width:min(92vw,480px);background:linear-gradient(145deg,#1b2d48f7,#0e172cfa);border:var(--line);border-radius:25px;box-shadow:0 24px 90px #040b1e7a;text-align:center;padding:35px 28px;container-type:inline-size}
 #eyebrow {color:#ffab52;font-size:clamp(12px,3.55cqw,16px);letter-spacing:.12em;font-weight:800}
 h2 {font-size:8.7cqw;font-style:italic;margin:1.8cqw 0 5.3cqw;letter-spacing:.035em}
@@ -537,3 +537,45 @@ button.selected:disabled {opacity:1}
   #splash {bottom:max(7%,calc(env(safe-area-inset-bottom) + 49px))}
   #location {display:none}
 }
+
+/* City transport signs and bronze / jade fittings share the same hit areas. */
+#game {--cut:polygon(11px 0,100% 0,100% calc(100% - 11px),calc(100% - 11px) 100%,0 100%,0 11px)}
+#game[data-map=wuhan] :is(.top-score,#route,#dash,#speed,#active,#records,#sections button,#objective,#status) {
+  border-radius:4px;clip-path:var(--cut);background:linear-gradient(115deg,#0d233ff5,#15192cd9);border-left:3px solid #ff7929
+}
+#game[data-map=wuhan] #sections button:hover {background:#1c547a}
+#game[data-map=wuhan] #progress {height:7px;position:relative;overflow:visible}
+#game[data-map=wuhan] #progress:after {content:"";position:absolute;inset:-2px 0;background:radial-gradient(circle,#162136 1.65px,#fff 2px 3.4px,transparent 3.9px) left center / 20% 100% repeat-x}
+#game[data-map=ruins] {--accent:#63fbd7;--panel:#112f34ed;--line:1px solid #eaca86aa;--jade:linear-gradient(130deg,#164947f5,#0a282ef5 54%,#352e22f7)}
+#game[data-map=ruins] :is(.top-score,#dash,#route,#speed,#active,#records,#sections button,.dialog,#objective,#status,.atlas) {
+  background:var(--jade);border:1px solid #dab76c;box-shadow:inset 0 0 0 3px #0c262c,inset 0 0 0 4px #ffd88843,0 6px 14px #10151252;
+  border-radius:0;clip-path:polygon(9px 0,calc(100% - 9px) 0,100% 9px,100% calc(100% - 9px),calc(100% - 9px) 100%,9px 100%,0 calc(100% - 9px),0 9px)
+}
+#game[data-map=ruins] :is(#brand,#dialog-title,#area,#objective,#multiplier) {color:#ffe1a1}
+#game[data-map=ruins] #menu {background:linear-gradient(105deg,#082624c2,transparent 74%),linear-gradient(0deg,#051c1ed9,transparent 46%)}
+#game[data-map=ruins] #splash:before {content:"";position:absolute;pointer-events:none;width:67%;aspect-ratio:1;top:-7%;left:16.5%;border-radius:50%;border:2px dashed #fed27a91;outline:1px solid #8affd9a1;outline-offset:6px;box-shadow:0 0 26px #62ffd285,inset 0 0 28px #4effcd67;background:repeating-conic-gradient(#ffcf81 0deg 2deg,transparent 2deg 15deg);mask:radial-gradient(circle,transparent 57%,black 58%);animation:revolve 40s linear infinite}
+@keyframes revolve {to {rotate:360deg}}
+#game[data-map=ruins] #progress i {background:linear-gradient(90deg,#36e2ac,#ffdd7e)}
+#game[data-map=ruins] :is(.chip.selected,.selected) {background:#185649;color:#fff4c2;border-color:#efc470}
+#game #dash.ready,#game #dash.finish {background:linear-gradient(108deg,#ad4907,#793213);border-color:#ffe586}
+#game #dash.finish {animation:blink .21s infinite alternate}
+#score,#distance,#multiplier,#speed strong,#power,.stats strong,#records b {
+  font-family:"Arial Black","DIN Alternate",Arial,sans-serif;font-variant-numeric:tabular-nums lining-nums;font-weight:900;letter-spacing:-.035em
+}
+#multiplier {scale:var(--beat,1);transform-origin:center}
+#styles {display:flex;gap:3px;grid-column:1/-1;flex-wrap:wrap}
+#styles:empty {display:none}
+#styles b {color:var(--ink);background:#0b182df2;border:1px solid currentColor;border-radius:6px;min-width:1.75em;text-align:center;line-height:1.67}
+.results {border-top:1px solid #e0bb704d}
+.results>summary {display:flex;align-items:center;justify-content:center;cursor:pointer;gap:.5em;color:#ffda96;font-weight:800;min-height:46px}
+.results>summary:after {content:"＋"}
+.results[open]>summary:after {content:"−"}
+#game[data-state=over] #choices {margin-top:12px}
+#game[data-state=over] #content {padding-bottom:0}
+#game[data-state=over] .stats {margin:0 0 10px;padding:.7em}
+@media(max-height:712px) {
+  #game[data-state=over] .dialog {padding-block:15px}
+  #game[data-state=over] .recap {margin:.35em 0}
+  #game[data-state=over] .share-actions {margin:.45em 0}
+}
+@media(prefers-reduced-motion:reduce) {#multiplier {scale:1} #game[data-map=ruins] #splash:before {animation:none}}

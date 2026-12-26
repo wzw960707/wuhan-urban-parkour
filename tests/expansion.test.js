@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Meta, ghostHint } from '../src/game/meta.js'
 import { Run, STEP, paceAt, projectedLanding } from '../src/game/run.js'
-import { defaultGear, loadout, openBox, trails } from '../src/game/shop.js'
+import { defaultGear, loadout, openBox, trails, boxPrice } from '../src/game/shop.js'
 import { goal, pool, rotation } from '../src/game/missions.js'
 import { rankPanel } from '../src/game/panels.js'
 import { validTrace, ghostAt, targets } from '../src/game/rivals.js'
@@ -26,7 +26,9 @@ test('限定盲盒支持两种余额，无重复，不超扣，存档独立于�
   const storage=local(), meta=new Meta(storage)
   const p=meta.data
   assert.equal(meta.box('wallet'),null)
-  p.wallet=5600;p.badges=30
+  const total=Object.values(trails).reduce((n,t)=>n+t.price,0)
+  assert.ok(boxPrice.wallet*4>=total*.9&&boxPrice.wallet*4<total)
+  p.wallet=boxPrice.wallet*2;p.badges=30
   const ids=['badges','wallet','wallet','badges'].map(type=>meta.box(type))
   assert.deepEqual(new Set(ids),new Set(Object.keys(trails)))
   assert.equal(p.wallet+p.badges,0)

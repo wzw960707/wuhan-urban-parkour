@@ -50,7 +50,7 @@ export class RaceView {
       if(ahead>95||ahead<0||p.lap&&mark.z>p.finish) continue
       const arch=this.arches[Number(!!mark.personal)]
       arch.visible=true
-      arch.position.set(0,p.ruins?0:floorAt(mark.z),-ahead)
+      arch.position.set(0,p.ruins?0:floorAt(mark.z,p.route,0),-ahead)
     }
     const rival=pacer(p)
     if(!rival||p.lap&&rival.z>=p.finish) return
@@ -60,7 +60,7 @@ export class RaceView {
     this.ink.color.setHex(rival.npc?0xffca72:0x79ffff)
     this.ink.opacity=.14+Math.min(.24,Math.abs(lead)*.07)
     const phase=rival.z*.84
-    this.ghost.position.set(rival.lane*LANE,(p.ruins?0:floorAt(rival.z))+.08*Math.cos(phase)**2,-lead)
+    this.ghost.position.set(rival.lane*LANE,(p.ruins?0:floorAt(rival.z,p.route,rival.lane))+.08*Math.cos(phase)**2,-lead)
     this.limbs.forEach((joint,i)=>joint.rotation.x=Math.sin(phase)*([1,2].includes(i)?.68:-.68))
   }
 }

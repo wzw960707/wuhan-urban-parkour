@@ -18,7 +18,7 @@ export const pool=[
   ['events','完成事件',2,10],
   ['gates','穿越补给光门',2,10],
   ['meals','江城拼套餐',2,12,false,'wuhan'],
-  ['shards','奇境收集碎片',2,10,false,'ruins'],
+  ['shards','奇境断桥拾宝',2,10,false,'ruins'],
   ['dashes','启动冲刺',3,24],
   ['dodges','极限闪避',3,20],
   ['clean','开局无伤距离',600,1000,true],
@@ -58,7 +58,7 @@ export function missionsFor(profile) {
 function runAmount(task,player) {
   if(task.map&&task.map!==player.map) return 0
   if(task.key==='highScore') return Math.floor(player.score)
-  if(task.key==='shards') return player.relics.length
+  if(task.key==='shards') return player.shards??player.relics.length
   if(task.key==='stops') return Math.floor(player.distance/SECTION)
   if(task.key==='landmarks') return Math.min(4,player.route?.length??4,1+Math.floor(player.distance/SECTION))
   return Math.floor(player[task.key]??0)

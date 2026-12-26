@@ -3,15 +3,17 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { Kit, PI, glow, light } from './geometry.js'
+import { createProbes, probeIndex } from './probes.js'
+import { Kit, PI, glow, light, curvePhase } from './geometry.js'
 import { uniforms } from './textures.js'
 import { RaceView } from './raceView.js'
 import { Sky, automatic } from './sky.js'
 import { bridgehead, river } from './bridge.js'
 import { customsHouse, yellowCrane, galaxy, gate, train } from './landmarks.js'
-import { LANE, SECTION, mod, sectionAt } from './route.js'
+import { LANE, SECTION, mod, sectionAt, deckType, deckNames } from './route.js'
 import { supplyGates, boardwalk } from './models.js'
+import { CourseView } from './courseView.js'
+import { Companion } from './companion.js'
 import { Runner } from './runner.js'
 import { StreetShow } from './bazaar.js'
 import { restStart, eventStart, eventFor, events } from './events.js'
@@ -19,6 +21,7 @@ import { trainVisible, trainZ } from './environment.js'
 import { eventLights, finishLine, setAccent } from './zones.js'
 
 import { RuinsScenery } from './ruinsScenery.js'
+import { SceneryLayers } from './sceneryLayers.js'
 import { Scenery } from './scenes.js'
 import { speedRatio, projectedLanding } from './run.js'
 import { displaySettings, sceneExposure, sceneBloom } from './display.js'
@@ -41,6 +44,8 @@ export class World {
     this.createLighting()
     this.sky=new Sky(this.scene)
     this.runner=new Runner(this.scene)
+    this.pet=new Companion(this.scene)
+    this.course=new CourseView(this.scene)
     this.race=new RaceView(this.scene)
     this.city=new T.Group()
     this.scene.add(this.city)
@@ -66,6 +71,7 @@ export class World {
     this.city.add(this.beacon)
     this.city.add(...this.landmarks,this.gate,this.train,this.trainBeams,boat,surface)
     this.surface=surface
+    this.layers=new SceneryLayers(this.scene)
     this.scenery=new Scenery(this.city)
     const hand=new Kit()
     hand.box(0,.91,0,.12,2.15,.1,0xc82929,light)
@@ -75,8 +81,8 @@ export class World {
     this.lights=Object.fromEntries(Object.keys(events).map(id=>[id,eventLights(id)]))
     this.finish=finishLine()
     this.city.add(...Object.values(this.lights))
-    this.deck=boardwalk()
-    this.city.add(this.deck)
+    this.decks=Object.keys(deckNames).map(type=>({type,model:boardwalk(type)}))
+    this.city.add(...this.decks.map(d=>d.model))
     this.supply=supplyGates()
     this.scene.add(this.finish,this.supply)
     this.time=0
@@ -90,9 +96,9 @@ export class World {
   releaseLighting() {
     // Dispose against the lost context. Its handles are invalid once a
     // replacement context has been bound by the renderer.
-    this.probe?.dispose()
+    for(const probe of this.probes??[]) probe.dispose()
     this.scene.environment=null
-    this.probe=null
+    this.probes=null
     if(this.composer) {
       for(const pass of this.composer.passes) pass.dispose()
       this.composer.dispose()
@@ -103,17 +109,12 @@ export class World {
     // Rebuild the GPU-only reflection probe and post-processing targets.
     const renderer=this.renderer
     if(!renderer.extensions.has('EXT_color_buffer_float')&&!renderer.extensions.has('EXT_color_buffer_half_float')) return
-    let pmrem,room
     try {
-      pmrem=new T.PMREMGenerator(renderer)
-      room=new RoomEnvironment(renderer)
-      this.probe=pmrem.fromScene(room,.04)
-      this.scene.environment=this.probe.texture
-    } catch {
+      this.probes=createProbes(renderer)
+      this.scene.environment=this.probes[0].texture
+    } catch(error) {
+      console.warn('环境反射不可用',error)
       this.scene.environment=null
-    } finally {
-      room?.dispose()
-      pmrem?.dispose()
     }
     try {
       this.composer=new EffectComposer(renderer)
@@ -214,9 +215,16 @@ export class World {
     this.finish.visible=!menu&&player.lap&&distance>player.finish-132
     this.finish.position.z=distance-player.finish
     this.supply.visible=!menu&&!!player.gate
-    if(this.supply.visible) this.supply.position.z=distance-player.gate
-    this.deck.visible=!menu&&distance>96&&distance<317
-    this.deck.position.z=distance
+    if(this.supply.visible) {
+      this.supply.offer(player.offer)
+      this.supply.position.z=distance-player.gate
+    }
+    const deckSection=Math.floor((distance+80)/SECTION), start=deckSection*SECTION
+    const type=menu||player.ruins||player.lap&&start>=player.finish?null:deckType(deckSection,sectionAt(start,player.route))
+    for(const deck of this.decks) {
+      deck.model.visible=deck.type===type
+      deck.model.position.z=distance-start
+    }
     this.city.visible=!player.ruins
     this.sky.back.visible=!player.ruins
     const area=menu&&!player.ruins?1:player.area
@@ -236,7 +244,10 @@ export class World {
         this.ruins.root.visible=false
         this.sky.set(this.sky.mode)
       }
-      if(this.weatherMode===automatic) this.sky.cycle(menu?0:distance)
+      if(!menu&&!player.lap&&distance>=player.finish) {
+        if(this.sky.mode!==1||this.sky.nextMode!==1) this.sky.set(1)
+      } else if(this.weatherMode===automatic) this.sky.cycle(menu?0:distance)
+      else if(this.sky.mode!==this.weatherMode) this.sky.set(this.weatherMode)
       this.show.update(player,this.time,menu)
       this.sky.update(this.time,menu?null:player.zone,!menu&&player.street==='steam',dt,area,next,blend)
       uniforms.uWeather.value.set(this.sky.night,this.sky.morning)
@@ -244,11 +255,20 @@ export class World {
     }
     // Let the probe follow the blended sky, keeping highlight contrast
     // on ice and wet pavement without a second scene render.
+    curvePhase.value=distance*PI/SECTION
+    if(this.probes) {
+      const weather=this.sky.fade.value>.5?this.sky.nextMode:this.sky.mode
+      const probe=this.probes[probeIndex(player.ruins,blend>.5?next:area,weather)]
+      if(this.scene.environment!==probe.texture) this.scene.environment=probe.texture
+    }
     const fog=this.scene.fog.color
     const ambient=.2126*fog.r+.7152*fog.g+.0722*fog.b
     this.scene.environmentIntensity=this.environment*(1.08-.22*ambient)
+    this.layers.update(player,distance,this.time,menu)
+    this.course.update(player,menu,items,this.time)
     this.race.update(player,menu)
-    this.runner.update(player,renderDt,menu?null:projectedLanding(player,items))
+    this.runner.update(player,renderDt,menu?null:projectedLanding(player,items),menu)
+    this.pet.update(player,this.time,renderDt,menu,items)
     const cam=this.camera, t=this.time, aspect=cam.aspect
     const portrait=aspect<0.93
     if(menu) {

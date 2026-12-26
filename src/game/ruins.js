@@ -2,7 +2,7 @@
 // independent of WebGL so the same mechanisms can run in headless tests.
 import { LANE, SECTION, mod } from './route.js'
 import { refill } from './market.js'
-import { pattern, waveAt } from './patterns.js'
+import { pattern, waveAt, grantShield } from './patterns.js'
 import { levels, seeded } from './events.js'
 
 export const biomes=['藤蔓古林神庙','熔岩黑曜峡谷','极光冰川圣殿','流沙太阳神墓',
@@ -30,6 +30,8 @@ const lanes=[-1,0,1]
 // A characteristic encounter for each biome, followed by the seeded deck.
 const signature=['hammer','boulder','lintel','spikes','chasm','drum','guardian','hammer']
 export const ruinsRest=172
+const outbreaks=['断桥连跳','巨石滚潮','星尘喷涌']
+export const ruinEvent=(section,seed)=>section?outbreaks[(section-1+(seed>>>11))%3]:null
 const pick=(list,rand)=>list[Math.floor(rand()*list.length)]
 const treasure=(kind,lane,z,biome,y=kind==='coin'?1.02:1.14)=>({kind,lane,z,y,biome,pickup:true})
 export function ruinObstacle(kind,lane,z,biome,phase=0) {
@@ -50,6 +52,7 @@ export function ruinSection(start,previous,seed,level,risk,biome,complete=false)
   }
   const {pressure}=waveAt(section)
   const script=pattern('ruins',section,seed)
+  const event=ruinEvent(section,seed)
   const density=levels[level].density*(risk?1.2:1)*(1+.07*pressure)
   const gift=pick(['magnet','double'],rand)
   const power=Object.keys(artifacts)[(section+(seed>>>16))%4]
@@ -75,16 +78,22 @@ export function ruinSection(start,previous,seed,level,risk,biome,complete=false)
     if(index===2&&deck[cursor%deck.length]==='chasm') cursor++
     const first=script?.kinds[index-1]??(shard?'chasm':deck[cursor++%deck.length])
     const pair=(start||index>0)&&(pressure||risk||rand()<(level==='normal'?.43:level==='hard'?.76:1))
-    const kinds=[first]
-    if(pair&&first!=='hammer') {
+    const kinds=[event==='断桥连跳'&&index===0?'chasm':event==='巨石滚潮'&&index===0?'boulder':first]
+    if(pair&&kinds[0]!=='hammer') {
       let second=deck[cursor++%deck.length]
       if(second===first||second==='hammer') second=first==='guardian'?'drum':'guardian'
       kinds.push(second)
+    }
+    // Event variations only occupy the two lanes outside the marker.
+    if(event==='巨石滚潮'&&index>0&&index<=3&&!['hammer','boulder'].includes(first)) kinds[1]='boulder'
+    if(event==='星尘喷涌'&&index>0) {
+      objects.push({...treasure('stardust',safe,target-10,biome,2.9),sky:true,eruption:true})
     }
     kinds.forEach((kind,i)=>objects.push(ruinObstacle(kind,others[i],target,biome,rand()*Math.PI*2)))
     if(shard) {
       const special=complete?((seed>>>5)+section)%3:0
       const prize=treasure(['fragment','stardust','chest'][special],others[0],target-.5,biome,2.96)
+      prize.shardSlot=true
       if(special) {
         prize.sky=true
         if(special===2) prize.prize=0
@@ -142,6 +151,7 @@ export function useRelic(run,item) {
   const p=run.p
   const {kind,biome,prize}=item
   if(Object.hasOwn(artifacts,kind)&&!p.artifacts.includes(kind)) p.artifacts.push(kind)
+  if(kind==='fragment'||item.shardSlot) p.shards++
   if(kind==='fragment') {
     const fresh=!p.relics.includes(biome), coins=p.rule==='feast'?30:15
     if(fresh) {
@@ -151,16 +161,28 @@ export function useRelic(run,item) {
     }
     run.emit(kind,fragments[biome]+' +'+run.bonus(120,4)+' 分'+(fresh?' · 金徽 +'+coins:'')+refill(p))
   } else if(kind==='stardust') {
-    p.coinValue+=45
+    const value=item.eruption?8:45
+    p.coinValue+=value
     p.coins=Math.floor(p.coinValue)
-    run.emit(kind,'星尘跃迁 · 金徽 +45 · +'+run.bonus(180,5)+' 分')
+    run.emit(kind,'星尘跃迁 · 金徽 +'+value+' · +'+run.bonus(item.eruption?50:180,5)+' 分')
+  } else if(kind==='core'&&p.boss) {
+    const boss=p.boss
+    run.charge(10)
+    if(++boss.energy===3) {
+      boss.energy=0
+      boss.stun=4
+      boss.counters++
+      p.wave=.5
+      cancelVolley(run)
+      run.emit('counter','能量反击 · 击退 4s · +'+run.bonus(200,4))
+    } else run.emit('chargeCore','守卫能量 '+boss.energy+'/3 · 能量 +10%')
   } else if(kind==='chest') {
     const rewards=['金徽 +36','连击 +15','护盾 +1','圣光加速 3s','双倍积分 12s']
     if(prize===0) {
       p.coinValue+=36
       p.coins=Math.floor(p.coinValue)
     } else if(prize===1) run.bonus(0,15)
-    else if(prize===2) p.shield++
+    else if(prize===2) rewards[prize]=grantShield(p)
     else if(prize===3) p.boost=Math.max(p.boost,3)
     else p.double=Math.max(p.double,12)
     run.emit(kind,'遗迹宝箱 · '+rewards[prize])
@@ -173,8 +195,10 @@ export function useRelic(run,item) {
     run.emit(kind,'雷霆巨灵 · 碾碎机关 ×3')
   } else if(kind==='feather'||kind==='rune') {
     const rune=kind==='rune'
+    p.grinding=p.plunge=false
     p.flight=p.airTime=rune?1.48:3.25
     p.liftOff=p.y
+    p.cruise=rune?4.45:3.6
     p.slide=p.vy=p.flip=p.jumps=p.buffer=0
     p.rune=rune
     for(let i=0;i<(rune?6:12);i++) {
@@ -184,6 +208,44 @@ export function useRelic(run,item) {
     }
     run.emit(kind,(rune?'弹跳符文':'圣羽滑翔')+' · 下滑落地')
   }
+}
+
+function cancelVolley(run) {
+  for(const item of run.items) if(item.sweep||item.kind==='core') item.gone=true
+}
+
+// A volley uses a drum's jumpable collision volume and the existing row's
+// timing. Never shift a gold marker, cover the shard, or crowd a hammer.
+export function updateBoss(run,last,dt) {
+  const p=run.p
+  if(Math.floor(last/800)<Math.floor(p.distance/800)) {
+    p.boss={left:20,energy:0,stun:0,counters:0,cooldown:0}
+    run.emit('boss','遗迹守卫 · 跟金徽抢能量反击')
+  }
+  const boss=p.boss
+  if(!boss) return
+  boss.left-=dt
+  if(boss.left<1e-8) {
+    cancelVolley(run)
+    p.score+=300
+    p.boss=null
+    run.emit('reward','逃离崩塌 +300 分 · 反击 '+boss.counters+' 次')
+    return
+  }
+  boss.stun=Math.max(0,boss.stun-dt)
+  boss.cooldown-=dt
+  if(boss.stun||boss.cooldown>0||boss.left<1.8) return
+  const marker=run.items.find(o=>o.marker&&!o.gone&&o.z>=p.distance+p.speed*1.25&&o.z<=p.distance+60)
+  if(!marker) return
+  const row=run.items.filter(o=>!o.pickup&&!o.gone&&o.target===marker.z)
+  if(!row.length||row[0].kind==='hammer') return
+  const lane=lanes.find(l=>l!==marker.lane&&l!==row[0].lane)
+  if(row[1]) row[1].gone=true
+  const strike=ruinObstacle('drum',lane,marker.z,marker.biome)
+  strike.sweep=true
+  boss.cooldown=2.25
+  run.items.push(strike,treasure('core',marker.lane,marker.z-4.5,marker.biome,1.45))
+  run.emit('sweep','横扫预警 · '+['左','中','右'][lane+1]+'道跳跃或绕行')
 }
 
 export function ruinsZone(run,last,atFinish) {

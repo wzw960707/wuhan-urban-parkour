@@ -33,6 +33,7 @@ export class RuinsScenery {
     const {route,area}=player
     const next=menu?area:sectionAt(distance+SECTION,route)
     const offset=mod(distance,SECTION)
+    this.sky.uniforms.eclipse.value=Number(!menu&&!player.lap&&distance>=player.finish)
     this.sky.update(sky,t,distance,area,next,blend)
     const first=Math.floor(distance/TILE)-1
     const holes=items.filter(o=>o.kind==='chasm'&&!o.gone)

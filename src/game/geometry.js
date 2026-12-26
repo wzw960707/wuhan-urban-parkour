@@ -4,6 +4,7 @@ import * as T from 'three'
 // irrespective of the number of windows, rivets, railings or tree branches.
 const unitBox = new T.BoxGeometry()
 const plane = new T.PlaneGeometry()
+const strip = new T.PlaneGeometry(1,1,1,8)
 const primitives = new Map()
 const memo = (key, make) => {
   if (!primitives.has(key)) primitives.set(key, make())
@@ -15,61 +16,82 @@ const v = new T.Vector3(), normal = new T.Matrix3()
 const q = new T.Quaternion(), matrix = new T.Matrix4()
 const colors = new Map()
 
-// A small, tileable micro-surface is shared by every baked mesh.  The game
-// deliberately stays procedural, but a normal and roughness response gives
-// the existing geometry a much more believable material break-up than a flat
-// vertex colour can provide on its own.  DataTexture keeps this independent of
-// external files and avoids creating a canvas during headless tests.
-function microSurface(size = 64) {
-  // RGBA is intentional.  WebGL2's immutable texture path rejects the
-  // unsized RGB internal format on a number of ANGLE software drivers.
-  const normal = new Uint8Array(size * size * 4)
-  const roughness = new Uint8Array(size * size * 4)
-  for(let y = 0; y < size; y++) for(let x = 0; x < size; x++) {
-    const i = (y * size + x) * 4
-    const wave = Math.sin(x * .71) * Math.cos(y * .53) + Math.sin((x + y) * .19)
-    const slopeX = Math.cos(x * .71) * .045 + Math.cos((x + y) * .19) * .012
-    const slopeY = -Math.sin(y * .53) * .04 + Math.cos((x + y) * .19) * .012
-    normal[i] = 128 + slopeX * 255
-    normal[i + 1] = 128 + slopeY * 255
-    normal[i + 2] = 255
-    normal[i + 3] = 255
-    const value = 132 + wave * 24
-    roughness[i] = roughness[i + 1] = roughness[i + 2] = Math.max(48, Math.min(220, value))
-    roughness[i + 3] = 255
+// Slopes and grain are periodic across UV seams. Shader data stays linear
+// and RGBA, including on ANGLE's immutable texture path.
+function microSurface(fx,fy,relief,grain,size=64) {
+  const normal=new Uint8Array(size*size*4), rough=new Uint8Array(normal.length)
+  const noise=random(fx*391+fy*133)
+  for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
+    const i=(y*size+x)*4, u=x*2*Math.PI/size, v=y*2*Math.PI/size
+    const a=u*fx+Math.sin(2*v), b=v*fy+Math.sin(u*3)
+    const grit=()=>grain*(noise()-.5)
+    const nx=relief*(Math.cos(a)+grit()), ny=relief*(Math.sin(b)+grit())
+    const h=127/Math.hypot(nx,ny,1)
+    normal.set([128+h*nx,128+h*ny,128+h,255],i)
+    const value=Math.min(255,Math.max(90,207+22*(Math.sin(a)+Math.cos(b))+52*grit()))
+    rough.set([value,value,value,255],i)
   }
-  const normalMap = new T.DataTexture(normal, size, size, T.RGBAFormat)
-  normalMap.wrapS = normalMap.wrapT = T.RepeatWrapping
-  normalMap.needsUpdate = true
-  normalMap.colorSpace = T.NoColorSpace
-  const roughnessMap = new T.DataTexture(roughness, size, size, T.RGBAFormat)
-  roughnessMap.wrapS = roughnessMap.wrapT = T.RepeatWrapping
-  roughnessMap.needsUpdate = true
-  roughnessMap.colorSpace = T.NoColorSpace
-  return { normalMap, roughnessMap }
+  const data=bytes=>{
+    const map=new T.DataTexture(bytes,size,size,T.RGBAFormat)
+    map.wrapS=map.wrapT=T.RepeatWrapping
+    map.magFilter=T.LinearFilter
+    map.minFilter=T.LinearMipmapLinearFilter
+    map.generateMipmaps=map.needsUpdate=true
+    return map
+  }
+  return {normalMap:data(normal),roughnessMap:data(rough)}
 }
-const surfaceMaps = microSurface()
-const standard = (opts = {}) => new T.MeshStandardMaterial({
-  vertexColors: true,
-  roughness: .73,
-  metalness: .06,
-  normalMap: surfaceMaps.normalMap,
-  roughnessMap: surfaceMaps.roughnessMap,
-  normalScale: new T.Vector2(.22, .22),
-  ...opts
-})
-export const solid = standard()
+
+function preset(name,roughness,metalness,...pattern) {
+  return new T.MeshStandardMaterial({name,vertexColors:true,roughness,metalness,...microSurface(...pattern)})
+}
+export const matteStone=preset('matteStone',.9,.035,5,7,.057,2.3)
+export const wetAsphalt=preset('wetAsphalt',.43,.13,13,3,.038,2.7)
+export const paintedMetal=preset('paintedMetal',.38,.59,2,16,.014,.53)
+export const glassGloss=preset('glassGloss',.16,.26,2,1,.008,.25)
+export const warmWood=preset('warmWood',.74,.045,15,2,.048,.72)
+export const softCloth=preset('softCloth',.99,0,21,22,.073,.82)
 export const light = new T.MeshBasicMaterial({ vertexColors: true })
-export const twoSided = standard({ side: T.DoubleSide, roughness: .8 })
+export const twoSided=matteStone.clone()
+twoSided.side=T.DoubleSide
+
+// The camera stays close to world z=0. Bend only distant projected vertices,
+// never CPU transforms, raycasts, lane centres or the near collision window.
+export const curvePhase={value:0}
+const curved=new WeakSet()
+export function curveMaterial(material) {
+  if(curved.has(material)||material.isShaderMaterial) return material
+  curved.add(material)
+  const previous=material.onBeforeCompile, key=material.customProgramCacheKey()
+  material.onBeforeCompile=function(shader,renderer) {
+    previous.call(this,shader,renderer)
+    shader.uniforms.curvePhase=curvePhase
+    shader.vertexShader='uniform float curvePhase;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+      #include <project_vertex>
+      vec4 trackPoint=vec4(transformed,1.);
+      #ifdef USE_INSTANCING
+        trackPoint=instanceMatrix*trackPoint;
+      #endif
+      float farZ=clamp(-(modelMatrix*trackPoint).z-26.,0.,145.);
+      float curveX=.00086*farZ*farZ*sin(curvePhase+farZ*.022);
+      mvPosition+=viewMatrix*vec4(curveX,-.00068*farZ*farZ,0.,0.);
+      gl_Position=projectionMatrix*mvPosition;
+    `)
+  }
+  material.customProgramCacheKey=()=>key+'-curved-v1'
+  return material
+}
 
 export class Kit {
-  constructor() {
+  constructor(material=matteStone) {
+    this.base=material
     this.batches = new Map()
   }
 
-  put(shape, color, material = solid, repeatX = 1, repeatY = 1) {
+  put(shape, color, material = this.base, repeatX = 1, repeatY = 1) {
     const region=material.atlas ? material : null
     if(region) material=region.atlas
+    if(!material.isMaterial) throw Error("Invalid material "+material)
     if (!this.batches.has(material)) {
       this.batches.set(material, { vertices: [], normals: [], uvs: [], colors: [], indices: [] })
     }
@@ -109,7 +131,7 @@ export class Kit {
   }
 
   panel(x, y, z, w, h, material, color = 0xffffff, ry = 0, rx = 0, rz = 0, u, t) {
-    return this.shape(plane, x, y, z, w, h, 1, color, material, rx, ry, rz, u, t)
+    return this.shape(h>=16&&Math.abs(rx)>1.5?strip:plane, x, y, z, w, h, 1, color, material, rx, ry, rz, u, t)
   }
 
   tube(x, y, z, rTop, rBottom, height, color, material, sides = 12, rx, ry, rz) {
@@ -147,7 +169,7 @@ export class Kit {
         geo.setAttribute(attr, new T.Float32BufferAttribute(batch[key], size))
       }
       geo.setIndex(batch.indices)
-      const mesh=new T.Mesh(geo,material)
+      const mesh=new T.Mesh(geo,curveMaterial(material))
       // Pooled tiles and biomes are instantiated after World construction.
       mesh.receiveShadow=!!material.isMeshStandardMaterial
       group.add(mesh)
@@ -180,20 +202,11 @@ export function texture(el, repeat = false) {
   return map
 }
 
-export function mapped(el, { lit = false, repeat = false, ...opts } = {}) {
-  const Mat = lit ? T.MeshStandardMaterial : T.MeshBasicMaterial
-  return new Mat({
-    map: texture(el, repeat),
-    vertexColors: true,
-    ...(lit ? {
-      roughness: .78,
-      metalness: .03,
-      normalMap: surfaceMaps.normalMap,
-      roughnessMap: surfaceMaps.roughnessMap,
-      normalScale: new T.Vector2(.17, .17)
-    } : {}),
-    ...opts
-  })
+export function mapped(el, {lit=false,repeat=false,preset=matteStone,...opts}={}) {
+  const mat=lit?preset.clone():new T.MeshBasicMaterial({vertexColors:true})
+  mat.map=texture(el,repeat)
+  mat.setValues(opts)
+  return mat
 }
 
 function halo(shadow) {

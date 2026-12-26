@@ -2,14 +2,6 @@ export const TILE = 40
 export const SECTION = 5 * TILE
 export const LANE = 2.65
 
-// The second station has one raised, three-lane boardwalk. Player height
-// stays relative to the running surface, airborne velocity is world-space.
-export const deck=[202,219,287,306]
-export const deckHeight=1.65
-export function floorAt(z) {
-  const [a,b,c,d]=deck
-  return deckHeight*Math.max(0,Math.min(1,(z-a)/(b-a),(d-z)/(d-c)))
-}
 export const areas = [
   '江汉路 · 江汉关','武汉长江大桥','黄鹤楼 · 蛇山古道','光谷广场',
   '武汉地铁','武汉火车站','黄鹤楼室内','东湖绿道',
@@ -24,6 +16,29 @@ export const themes = {
 }
 export const mod = (n, base) => ((n % base) + base) % base
 export const indoors = area => area>=4 && area<=6
+// Relative to each station. The opening tutorial and palace stay level.
+export const deck=[2,19,28,43,72,87,106]
+export const deckHeight=1.65
+export function deckType(section,area) {
+  if(section<=0) return null
+  if(area===4) return 'metro'
+  if(area===5) return 'glass'
+  return [1,7,10].includes(area)?'open':null
+}
+export const deckNames={open:'高架栈道',metro:'车厢顶',glass:'玻璃连廊'}
+export function deckAt(type,z,lane=0) {
+  if(!type) return 0
+  const [a,b,c,d,e,f,g]=deck
+  const ramp=Math.max(0,Math.min(1,(z-a)/(b-a),(g-z)/(g-f)))
+  const fork=Math.max(0,Math.min(1,(z-c)/(d-c),(f-z)/(f-e)))
+  if(type!=='open') return Math.max(0,lane)*fork*(type==='metro'?1.15:1.38)
+  return deckHeight*ramp+fork*lane*(lane<0?deckHeight:1.05)
+}
+export function floorAt(z,route=themes.all.stops,lane=0) {
+  const section=Math.floor(z/SECTION)
+  return deckAt(deckType(section,route[mod(section,route.length)]),z-section*SECTION,lane)
+}
+
 export const passage = area => indoors(area)?'车站通道':'桥下补给'
 
 // Route order is fixed at launch. Distance, seeded rows and event timing

@@ -5,7 +5,7 @@ import { Vector3 } from 'three'
 import { LANE, indoors, floorAt } from './route.js'
 import { evadeDirection, speedRatio } from './run.js'
 
-const colors={...cityColors,ramp:'#5cffff',breakthrough:'#ffe664',stamp:'#7bffe4',gate:'#a4ffec',lantern:'#ff604d',packet:'#ffe662',stardust:'#a6a1ff',feather:'#96ffff',titan:'#b89cff',rune:'#4bffe9',fragment:'#fffab8',chest:'#ffba35',hourglass:'#fa8aff',escape:'#8dffee'}
+const colors={...cityColors,spark:'#ffb037',grind:'#ffd649',railTurn:'#ffaf22',counter:'#71fffa',perfect:'#f9ffb1',finisher:'#ffb08b',ramp:'#5cffff',breakthrough:'#ffe664',stamp:'#7bffe4',gate:'#a4ffec',lantern:'#ff604d',packet:'#ffe662',stardust:'#a6a1ff',feather:'#96ffff',titan:'#b89cff',rune:'#4bffe9',fragment:'#fffab8',chest:'#ffba35',hourglass:'#fa8aff',escape:'#8dffee'}
 const height={...Object.fromEntries(Object.entries(hazards).map(([id,h])=>[id,h.cue])),bus:3.56,taxi:2.29,bikes:1.26,barrier:1.58,low:3.34}
 const rotation={left:-Math.PI/2,right:Math.PI/2,left2:-Math.PI/2,right2:Math.PI/2,jump:0,slide:Math.PI}
 const lights={rain:'#ffdc63',carnival:'#ff8663',narrow:'#d095ff',rest:'#69ffec'}
@@ -69,16 +69,16 @@ export class Effects {
   burst(kind,player,camera) {
     const crash=['hit','crash','smash'].includes(kind)
     const coin=kind==='coin'
-    if(['doubleJump','slide','drop','bomb','revive','boost','surf','meal','mini','fragment','dodge','smash'].includes(kind)) {
+    if(['perfect','finisher','counter','doubleJump','slide','drop','bomb','revive','boost','surf','meal','mini','fragment','dodge','smash'].includes(kind)) {
       const foot=this.point.set(player.x,player.floor+player.y+0.12,0).project(camera)
-      this.rings.push({left:(foot.x+1)*innerWidth/2,top:(1-foot.y)*innerHeight/2,life:1,bomb:kind==='bomb',color:colors[kind]??(kind==='smash'?'#ffb55d':'#a7ffff')})
+      this.rings.push({left:(foot.x+1)*innerWidth/2,top:(1-foot.y)*innerHeight/2,life:1,bomb:['bomb','finisher','counter'].includes(kind),color:colors[kind]??(kind==='smash'?'#ffb55d':'#a7ffff')})
     }
     const trail=trails[player.gear.trail]
     const tint=colors[kind]
     if(!crash&&!coin&&!tint&&!['bowl','doupi','plum','dash','magnet','double','land','tier','doubleJump','dodge'].includes(kind)) return
     if(crash) this.flash=kind==='hit'?.18:kind==='smash'?.09:.28
-    const v=this.point.set(player.x,player.floor+player.y+(kind==='land'?0:1.07),0).project(camera)
-    for(let i=0;i<(kind==='breakthrough'?54:crash?41:coin?5:16);i++) {
+    const v=this.point.set(player.x,player.floor+player.y+(kind==='land'||kind==='spark'?0:1.07),0).project(camera)
+    for(let i=0;i<(kind==='spark'?7:kind==='breakthrough'?54:crash?41:coin?5:16);i++) {
       const a=Math.random()*Math.PI*2, f=(crash?550:215)*Math.random()
       const o=this.pool.pop()??{}
       o.surface='spark'
@@ -111,7 +111,7 @@ export class Effects {
   cue(item,items,p,camera) {
     const c=this.ctx, w=innerWidth, h=innerHeight
     const gap=item.z-p.distance-item.length
-    const v=this.point.set(item.lane*LANE,height[item.kind]+(p.ruins?0:floorAt(item.z)),-gap).project(camera)
+    const v=this.point.set(item.lane*LANE,height[item.kind]+(p.ruins?0:floorAt(item.z,p.route,item.lane)),-gap).project(camera)
     const direction=evadeDirection(item,items,p)
     const radius=Math.max(14,Math.min(23,h*0.031))
     const x=Math.max(radius+3,Math.min(w-radius-3,(v.x+1)*w/2))
@@ -275,6 +275,31 @@ export class Effects {
   draw(p,time,dt,night,menu,camera,danger,items,runner) {
     const w=innerWidth,h=innerHeight,c=this.ctx
     c.clearRect(0,0,w,h)
+    const outside=!p.ruins&&!indoors(p.area)&&p.zone!=='rest'
+    if(outside&&!menu) {
+      if(this.morning>.05) {
+        c.save()
+        c.globalAlpha=this.morning*.12
+        c.rotate(.32)
+        const shaft=c.createLinearGradient(0,0,0,h)
+        shaft.addColorStop(0,'#ffdf9a');shaft.addColorStop(1,'#fff0')
+        c.fillStyle=shaft
+        for(let i=0;i<5;i++) c.fillRect((i*.29+.04*Math.sin(time*.6))*w,-w*.4,w*.09,h+w*.4)
+        c.restore()
+      } else if(night<.5) {
+        c.fillStyle='#ffd668a3'
+        for(let i=0;i<45;i++) {
+          const grain=this.rain[i]
+          c.fillRect(w*((grain.x+.035*time)%1),h*((grain.y+time*.052)%1),2,2)
+        }
+      }
+      if(night>.8&&time%17<.16) {
+        c.fillStyle='#a5cff61a'
+        c.fillRect(0,0,w,h)
+        c.strokeStyle='#e2fbff99';c.beginPath()
+        c.moveTo(w*.75,0);c.lineTo(w*.68,h*.14);c.lineTo(w*.72,h*.11);c.lineTo(w*.64,h*.27);c.stroke()
+      }
+    }
     if(!p.ruins&&night>0&&(menu||!indoors(p.area)&&p.zone!=='rest')) {
       c.globalAlpha=night
       c.strokeStyle='#9ad4ff58';c.lineWidth=1
@@ -289,6 +314,12 @@ export class Effects {
     if(menu) {
       if(trails[p.gear.trail]) this.wake(p,runner,camera,.4,trailColor(p),true)
       return
+    }
+    if(p.washUntil>p.time) {
+      c.globalAlpha=(p.washUntil-p.time)*.83
+      c.fillStyle=p.ruins?'#62ffde':p.area===6?'#ff8859':'#fff0b2'
+      c.fillRect(0,0,w,h)
+      c.globalAlpha=1
     }
     if(p.chase) this.chase(p)
     if(p.zone) {
@@ -325,7 +356,17 @@ export class Effects {
     }
     this.rings.length=remaining
     c.globalAlpha=1
-    const pressure=p.dash||p.giant?1:p.boost||p.flight?0.86:p.slide?0.77:0.13+pace*0.54
+    const feast=p.feastFX
+    const pair=feast&&{sesame:['#fff76b','#ff922a'],duck:['#51eaff','#ff432d'],egg:['#ffb630','#ffecca'],soup:['#ff8bad','#9dffcc']}[feast.variant]
+    if(pair) {
+      const wash=c.createLinearGradient(0,0,w,0)
+      wash.addColorStop(0,pair[0]);wash.addColorStop(.49,'#fff0');wash.addColorStop(.51,'#fff0');wash.addColorStop(1,pair[1])
+      c.fillStyle=wash
+      c.globalAlpha=(.15+.21*Math.max(0,Math.cos((feast.until-p.time)*20.106)))*Math.min(1,(feast.until-p.time)*3)
+      c.fillRect(0,0,w,h)
+      c.globalAlpha=1
+    }
+    const pressure=feast||p.dash||p.giant?1:p.boost||p.flight?0.86:p.slide?0.77:0.13+pace*0.54
     if(pressure>0) {
       c.globalAlpha=pressure*0.6
       for(let i=0;i<this.streaks.length*pressure;i++) {
@@ -333,7 +374,7 @@ export class Effects {
         const x=Math.cos(s.angle)*w,y=Math.sin(s.angle)*h
         const r=0.34+((time*(0.68+pressure)+s.phase)%1)*0.35, end=r+s.size*pressure
         c.beginPath();c.moveTo(w/2+x*r,h*0.43+y*r);c.lineTo(w/2+x*end,h*0.43+y*end)
-        c.lineWidth=s.size*9;c.strokeStyle=s.phase>0.56?color:'#fff9d1';c.stroke()
+        c.lineWidth=s.size*9;c.strokeStyle=pair?pair[Number(x>0)]:s.phase>0.56?color:'#fff9d1';c.stroke()
       }
       c.globalAlpha=1
     }

@@ -1,7 +1,8 @@
-import { LANE, SECTION, floorAt, deck, areas, sectionAt, routeFor, passage, mod } from './route.js'
+import { LANE, SECTION, floorAt, deck, deckType, deckNames, areas, sectionAt, routeFor, passage, mod } from './route.js'
 import { eventFor, generateSection, levels, tourSeed, updateZone } from './events.js'
 import { biomes, hazards, COYOTE, ruinsRoute, ruinSection, ruinsZone, hammerX, spikeHeight,
-  mechanism, useRelic, dailyStart, singleLap } from './ruins.js'
+  mechanism, useRelic, updateBoss, ruinEvent, dailyStart, singleLap } from './ruins.js'
+import { finishDash, finishing, railContact, railHeight, railOffset, updateGrind, perfectLanding } from './moves.js'
 import { controls } from './controls.js'
 import { steeringRate, updateEnvironment, updateStreet } from './environment.js'
 import { dishes, eat, coinBurst, useToy } from './market.js'
@@ -47,10 +48,10 @@ export class Run {
     const risk=mode==='endless'&&!!options.risk
     const ruins=options.map==='ruins'||mode==='daily'
     const route=ruins?ruinsRoute(mode==='daily'?dailyStart(seed):options.ruinsStart):routeFor(options.theme,options.startArea)
-    this.p={floor:0,rule:options.rule??null,stamps:[],sectionHits:0,cleanStops:0,jumpsMade:0,slidesMade:0,turnsMade:0,dashes:0,
+    this.p={floor:0,grinding:false,perfects:0,plunge:false,rule:options.rule??null,stamps:[],sectionHits:0,cleanStops:0,jumpsMade:0,slidesMade:0,turnsMade:0,dashes:0,
       complete:!!options.complete,gates:0,dodgeBoost:false,magnetBoost:false,dodgeChain:0,chainBest:0,lastDodge:-Infinity,
       theme:options.theme??'all',practice:!!options.practice,buffLengths:{},fatal:null,map:ruins?'ruins':'wuhan',ruins,route,lap:singleLap(mode),eventHits:0,
-      biomes:[],artifacts:[],relics:[],giant:0,chase:0,heartbeat:0,gapTime:0,
+      biomes:[],artifacts:[],relics:[],shards:0,giant:0,chase:0,heartbeat:0,gapTime:0,
       area:route[0],finish:route.length*SECTION,x:0,y:0,lane:0,vy:0,jumps:0,land:0,flip:0,slide:0,grace:0,dash:0,dashCharge:0,
       turn:0,queuedTurn:null,steer:controls.keyboard.steer,buffer:0,drag:0,slow:0,plum:0,focus:0,scale:1,glow:0,
       breakfast:{bowl:0,doupi:0,plum:0},signal:null,windDirection:0,tutorial:!!options.tutorial,
@@ -58,7 +59,7 @@ export class Run {
       egg:0,sesame:0,bounces:0,duck:0,soup:0,boost:0,mini:0,gong:false,wave:0,flight:0,
       magnet:0,double:0,energy:gear.energy,shield:gear.shield+gear.extra,streak:0,comboTime:0,
       coins:0,picked:0,magnetCoins:0,coinValue:0,dodges:0,peak:1,hits:0,clean:0,events:0,badges:0,
-      gear,activeReady:true,mode,level,risk,weekend,seed,section:0,event:ruins?null:eventFor(seed,0),zone:null,
+      gear:{...gear},styles:[],activeReady:true,mode,level,risk,weekend,seed,section:0,event:ruins?null:eventFor(seed,0),zone:null,
       speed:BASE_SPEED*gear.pace,distance:0,score:0,time:0,elapsed:0,dead:false,finished:false,revived:false,spent:0,trace:[[0,0]],ghost:options.ghost,breaks:0}
     this.p.marks=milestones(this.p.map,options.ghost)
     this.items=[]
@@ -94,14 +95,25 @@ export class Run {
         return
       }
       if(lane===player.lane) return
+      // A missed upper ledge costs combo, never a hit. Jump to cross cleanly.
+      if(!player.ruins&&!player.jumps&&!player.flight&&player.floor-floorAt(player.distance,player.route,lane)>.85) {
+        player.streak=Math.max(0,player.streak-2)
+        player.land=1
+        this.emit('dropLevel','落至下层 · 连击 −2')
+      }
       player.turnsMade++
       player.lane=lane
       player.turn=tuning.turn
       player.steer=tuning.steer
+      if(player.grinding) {
+        this.bonus(35)
+        this.emit('railTurn','切轨 +35')
+      }
       this.emit('turn')
     } else if(key==='jump'&&!player.flight) {
       if(player.jumps&&landingSoon(player)) player.buffer=0.1
       else if(player.jumps<2) {
+        player.grinding=player.plunge=false
         player.jumpsMade++
         player.jumps++
         player.slide=0
@@ -110,7 +122,8 @@ export class Run {
         this.emit(player.jumps===1?'jump':'doubleJump')
       }
     } else if(key==='slide'&&player.slide<tuning.slide) {
-      if(player.flight) {
+      if(player.flight||player.grinding) {
+        player.grinding=false
         player.flight=0
         player.jumps=1
       }
@@ -121,15 +134,20 @@ export class Run {
         if(count) this.bonus(60*count,count)
         this.emit('wave',`锣震江城 · 清障 ${count} 个`)
       }
-      if(player.rule==='slide') this.emit('boost','滑铲加速 · +3 m/s')
+      player.slideBoost=player.rule==='slide'&&!player.jumps&&!player.y&&!player.dash&&!player.giant&&!player.boost
+      if(player.slideBoost) this.emit('boost','滑铲加速 · +3 m/s')
       player.slidesMade++
       player.slide=player.gear.slide
       player.flip=player.buffer=0
       // A down swipe can arrive in the same physics tick as take-off.
-      if(player.jumps) player.vy=-22
+      if(player.jumps) {
+        player.plunge=true
+        player.vy=-22
+      }
       this.emit(player.jumps?'drop':'slide')
     } else if(key==='dash') {
-      if(player.dash) {
+      if(finishing(player)) finishDash(this)
+      else if(player.dash) {
         // A quick cancel must cost energy even in a three-lane coin shower.
         const refund=player.dash===player.gear.duration&&!player.dashSmashed?100:Math.min(99,Math.round(100*player.dash/player.gear.duration))
         const recovered=Math.min(player.dashCharge,Math.floor((100-refund)/2))
@@ -141,7 +159,7 @@ export class Run {
         player.dashSmashed=false
         player.dashes++
         player.dash=player.gear.duration
-        this.emit('dash',player.ruins?'冲刺 · 金徽翻倍 · 再按取消':'冲刺 · 通币翻倍 · 再按取消')
+        this.emit('dash','冲刺 · 拾币翻倍 · 最后 0.6 秒再按终结')
       } else this.emit('energy',player.ruins?'拾取金徽蓄能':'收集通币和热干面蓄能')
     } else if(key==='active'&&player.activeReady) {
       if(player.gear.active==='slow'&&(player.slow||player.plum)) {
@@ -186,7 +204,7 @@ export class Run {
     player.buffLengths.grace=player.grace=2.5
     player.streak=player.comboTime=player.buffer=player.turn=player.focus=player.glow=0
     player.y=player.vy=player.jumps=player.flip=player.slide=player.gapTime=player.drag=0
-    player.overGap=false
+    player.overGap=player.grinding=player.plunge=false
     player.queuedTurn=null
     // The crashed model stays on screen until the revive decision.
     for(const item of this.items) {
@@ -198,7 +216,7 @@ export class Run {
   bonus(points,chain=1) {
     const player=this.p, old=tier(player)
     player.streak+=chain
-    player.comboTime=2.45
+    player.comboTime=player.rage?1.35:2.45
     const stage=tier(player)
     player.peak=Math.max(player.peak,stage)
     if(stage!==old&&[2,3,5].includes(stage)) {
@@ -222,11 +240,12 @@ export class Run {
     if(item.kind==='coin') {
       player.picked++
       if(item.pulled) player.magnetCoins++
-      player.coinValue+=levels[player.level].value*(item.value??1)*(player.dash?2:1)*(player.weekend?2:1)
+      player.coinValue+=levels[player.level].value*(player.greed?1.5:1)*(item.value??1)*(player.dash?2:1)*(player.weekend?2:1)
       player.coins=Math.floor(player.coinValue)
-      if(player.dash) player.dashCharge+=this.charge(Math.min(2,dashCoinLimit-player.dashCharge))
-      else this.charge(2)
-      this.bonus(player.onBeat?30:10,player.duck?3:1)
+      const energy=player.vault?3:2
+      if(player.dash) player.dashCharge+=this.charge(Math.min(energy,dashCoinLimit-player.dashCharge))
+      else this.charge(energy)
+      this.bonus((player.onBeat?30:10)-(player.vault?2:0),(player.duck?3:1)*(player.rage?2:1))
       this.emit('coin')
     } else if(item.kind==='lantern'||item.kind==='packet') {
       const lantern=item.kind==='lantern'
@@ -298,6 +317,9 @@ export class Run {
         if(player.gear.hero==='courier') player.dash=Math.min(player.gear.duration,player.dash+.25)
         player.buffLengths.drag=player.drag=player.egg?0:0.32
         this.emit('smash',(player.egg?'暖胃破障 +':'破障减速 +')+this.bonus(60))
+      } else if(!player.grace&&player.breaker&&player.energy>=8&&player.slide&&!player.y&&!pit) {
+        player.energy-=8
+        this.emit('smash','破障滑铲 · 能量 −8% · +'+this.bonus(55))
       } else if(!player.grace) {
         player.hits++
         player.dodgeChain=0
@@ -325,7 +347,7 @@ export class Run {
         player.chainBest=Math.max(player.chainBest,player.dodgeChain)
         player.lastDodge=player.time
         player.focus=Math.max(.08,.24-.04*(player.dodgeChain-1))
-        const amount=this.bonus(80*player.dodgeChain,3)
+        const amount=this.bonus((player.pulse?160:80)*player.dodgeChain,3)
         const gained=this.charge(player.dodgeBoost?16:8)
         this.emit('dodge',`极限闪避 ×${player.dodgeChain} · +${amount}`+(gained?` · 能量 +${gained}%`:''))
       }
@@ -342,25 +364,37 @@ export class Run {
       if(player.streak) player.comboTime=0.25
     }
     player.land=decay(player.land,dt*6.5)
-    const target=player.lane*LANE
+    const target=player.lane*LANE+(player.grinding?railOffset:0)
     player.x=lerp(player.x,target,1-Math.exp(-steeringRate(player,target-player.x)*dt))
-    const base=paceAt(player.distance)*player.gear.pace
-    player.speed=base+(player.dash?9.4:player.boost||player.giant?4:player.rule==='slide'&&player.slide&&!player.y?3:0)-player.drag*21
-    const floor=player.ruins?0:floorAt(player.distance+player.speed*dt)
+    const base=paceAt(player.distance)*player.gear.pace+(player.greed?2:0)+(player.grinding?2:0)
+    player.speed=base+(player.dash?9.4:player.boost||player.giant?4:player.slideBoost&&player.slide&&!player.jumps&&!player.y?3:0)-player.drag*21
+    const floor=player.ruins?0:floorAt(player.distance+player.speed*dt,player.route,player.x/LANE)
     if(player.jumps) player.y+=player.floor-floor
     player.floor=floor
     player.justLanded=false
-    if(player.flight) {
+    const z=player.distance+player.speed*dt
+    if(player.grinding) updateGrind(this,dt,z)
+    else if(player.flight) {
       player.flight=decay(player.flight,dt)
       const rise=clamp(((player.airTime??2.6)-player.flight)/0.38,0,1)
-      player.y=lerp(player.liftOff,player.rune?4.45:3.6,rise)*Math.min(1,player.flight/0.38)
+      // Cruise at a fixed world altitude. Ease into the local landing surface.
+      const down=Math.min(1,player.flight/.38)
+      const altitude=lerp(player.liftOff,player.cruise??(player.rune?4.45:3.6),rise*rise*(3-2*rise))
+      player.y=Math.max(0,altitude-floor)*down*down*(3-2*down)
       if(!player.flight) this.land()
     } else if(player.jumps>0) {
+      const previousY=player.y
       player.vy-=gravity(player.vy,player)*dt
       player.y+=player.vy*dt
-      if(player.y<=0) {
+      if(railContact(player,z,player.y,previousY)) {
+        player.grinding=true
+        player.spark=player.vy=player.jumps=player.flip=player.buffer=0
+        player.y=railHeight
+        this.emit('grind','滑轨 · 左右切轨加分')
+      } else if(player.y<=0) {
         player.y=player.vy=player.jumps=player.flip=0
         this.land()
+        perfectLanding(this,z)
         if(player.buffer) this.input('jump')
         player.buffer=0
       }
@@ -382,6 +416,7 @@ export class Run {
   interact(dt) {
     const player=this.p
     player.overGap=false
+    player.leftBus=false
     for(const item of this.items) {
       if(item.gone) continue
       if(item.speed) item.z=item.target+clamp(item.target-player.distance,-9,86)*item.speed
@@ -392,7 +427,7 @@ export class Run {
           const [a,b]=item.spare
           item.kind=player.lastDish===a?b:a
         }
-        if(!item.prize&&(player.magnet||player.dash||player.soup||item.burst)&&item.kind==='coin'&&dz<(item.marker?10:(player.soup?12:10)*(player.magnetBoost?1.5:1))&&dz>-1) {
+        if(!item.prize&&(player.magnet||player.storm||player.dash||player.soup||item.burst)&&item.kind==='coin'&&dz<(item.marker?10:(player.soup?12:10)*(player.magnetBoost?1.5:1))&&dz>-1) {
           // Keep lateral capture reliable even at top speed, without moving
           // the pickup point forward faster than coins can cross the lanes.
           const pull=1-Math.exp(-dt*Math.max(14,player.speed))
@@ -404,8 +439,10 @@ export class Run {
         const radius=player.gear.board==='crane'&&player.y>.5&&item.y>=2?1.35:1
         const reachable=item.kind==='boost'||item.kind==='rune'?player.y<0.25:
           (player.flight&&!item.sky)||Math.abs(item.y-player.y-0.9)<1.11*radius
+        if(item.kind==='rune'&&(player.plunge||player.grinding)) continue
         if(Math.abs(dz)<1.06*radius&&dx<0.99*radius&&reachable) this.collect(item)
       } else {
+        if(item.kind==='bus'&&item.lane*LANE<player.x&&dx<3.6&&dz<8&&dz>-3) player.leftBus=true
         if(player.ruins) mechanism(this,item,dz)
         this.collision(item,dz,dx,dt)
       }
@@ -425,6 +462,12 @@ export class Run {
     const dt=realDt*player.scale, last=player.distance
     player.elapsed+=realDt
     player.time+=dt
+    const meal=player.feastFX
+    if(meal&&player.time>=meal.until) player.feastFX=null
+    else if(meal&&player.time>=meal.beat) {
+      meal.beat=player.time+.3125
+      this.emit('feastBeat')
+    }
     if(player.dodgeChain&&player.time-player.lastDodge>2.5) player.dodgeChain=0
     for(const key of realtime) player[key]=decay(player[key],realDt)
     if(!player.turn&&player.queuedTurn) {
@@ -435,10 +478,12 @@ export class Run {
     this.move(dt)
     player.distance+=player.speed*dt
     if(!player.ruins) {
-      if(last<deck[0]&&player.distance>=deck[0]) this.emit('ramp','高架栈道 · 第一排后跳起摘双倍币')
-      if(last<deck[3]&&player.distance>=deck[3]) {
+      const start=player.section*SECTION, type=deckType(player.section,player.area)
+      if(type&&last<start+deck[0]&&player.distance>=start+deck[0])
+        this.emit('ramp',deckNames[type]+' · 右道上坡跳摘双倍币')
+      if(type&&last<start+deck.at(-1)&&player.distance>=start+deck.at(-1)) {
         player.score+=120
-        this.emit('reward','通过栈道 · +120 分')
+        this.emit('reward','通过'+deckNames[type]+' · +120 分')
       }
     }
     if(player.lap) player.distance=Math.min(player.finish,player.distance)
@@ -478,6 +523,7 @@ export class Run {
     for(const mark of player.marks) {
       if(last<mark.z&&player.distance>=mark.z) {
         player.breaks++
+        player.salute=player.time+.72
         this.emit('breakthrough',`突破 ${mark.name} · ${mark.z} m`)
       }
     }
@@ -487,9 +533,10 @@ export class Run {
       this.emit('soon',finalStretch?'最后 42 m · 冲向终点':(player.ruins?'星门':passage(area))+' · 下一站 '+names[sectionAt(player.distance+SECTION,player.route)])
     }
     if(!atFinish&&sectionAt(last,player.route)!==area) {
+      player.washUntil=player.time+.4
       const index=Math.floor(player.distance/SECTION)
       const {number,pressure}=waveAt(index)
-      const cue=pressure?`第 ${number} 波 · 双倍币`:this.pieces.get(index)
+      const cue=player.ruins?ruinEvent(index,player.seed):pressure?`第 ${number} 波 · 双倍币`:this.pieces.get(index)
       this.emit('enter',names[area]+(cue?' · '+cue:''))
       this.pieces.delete(index)
     }
@@ -501,6 +548,7 @@ export class Run {
       return
     }
     this.generate()
+    if(player.ruins) updateBoss(this,last,dt)
     this.interact(dt)
   }
 }
@@ -518,13 +566,15 @@ function touchdown(p,limit) {
     time+=dt
     if(time>limit+1e-9) break
     const extra=p.dash>time+1e-9?9.4:Math.max(p.boost,p.giant)>time+1e-9?4:0
-    z+=(paceAt(z)*p.gear.pace+extra-Math.max(0,p.drag-time)*21)*dt
+    z+=(paceAt(z)*p.gear.pace+(p.greed?2:0)+extra-Math.max(0,p.drag-time)*21)*dt
     if(p.flight) {
       if(time+1e-9>=p.flight) return z
     } else {
       vy-=gravity(vy,p)*dt
+      const previousY=y
       y+=vy*dt
-      if(y<=(p.ruins?0:floorAt(z))) return z
+      if(railContact(p,z,y,previousY)) return z
+      if(y<=(p.ruins?0:floorAt(z,p.route,p.lane))) return z
     }
   }
   return null

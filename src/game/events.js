@@ -1,4 +1,4 @@
-import { SECTION, TILE, mod } from './route.js'
+import { SECTION, TILE, mod, deckType, sectionAt } from './route.js'
 import { pattern, waveAt } from './patterns.js'
 import { meals, toys, refill } from './market.js'
 
@@ -92,7 +92,7 @@ export function row(index,position,previous,rand,level='normal',event=null,risk=
   return {safe,objects}
 }
 
-export function generateSection(start,previous,seed,level,risk) {
+export function generateSection(start,previous,seed,level,risk,area=sectionAt(start)) {
   const section=start/SECTION, event=eventFor(seed,section)
   const rand=seeded(seed^Math.imul(section+1,0x85ebca6b))
   const objects=[]
@@ -155,10 +155,9 @@ export function generateSection(start,previous,seed,level,risk) {
         !placed&&lane===previous&&offset===132?toy:'coin'))
     }
   }
-  if(section===1) {
-    const first=objects.find(o=>o.marker)
-    for(const [z,y] of [[230,2.5],[233,3.15],[236,3.32],[239,2.8]])
-      objects.push({...pickup(first.lane,z),y,sky:true,prize:true,value:2})
+  if(deckType(section,area)) {
+    for(const [z,y] of [[30,2.5],[33,3.15],[36,3.32],[39,2.8]])
+      objects.push({...pickup(1,start+z),y,sky:true,prize:true,value:2})
   }
   // A third serving backs up a missed half of the pair. It stays on
   // the second food lane, before the next change of direction.
@@ -179,8 +178,10 @@ export function generateSection(start,previous,seed,level,risk) {
       }
     }
     if(hazard.kind==='bus'&&objects.some(o=>o.kind==='bus'&&o.z===hazard.z&&o.lane>hazard.lane)) {
-      const lane=objects.find(o=>o.pickup&&o.z===hazard.z).lane
-      objects.push({...pickup(lane,hazard.z+2,'packet'),y:1.6})
+      // Cut behind the pair into a blocked lane, with time to turn back.
+      const safe=objects.find(o=>o.marker&&o.z===hazard.z).lane
+      const lane=safe===0?hazard.lane:0
+      objects.push({...pickup(lane,hazard.z+11,'packet'),y:1.6})
     }
   }
   if(pressure) for(const o of objects) if(o.kind==='coin') o.value=2

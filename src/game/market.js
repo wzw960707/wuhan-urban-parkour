@@ -61,6 +61,7 @@ export function eat(run,kind) {
   if(!match) return
   p.meals++
   p.mealSection=p.section
+  p.feastFX={variant:match[1],until:p.time+5,beat:0}
   p.paired={name:match[2],until:p.time+1.25}
   const feast=p.rule==='feast', factor=feast?2:1
   switch(match[1]) {
@@ -99,9 +100,11 @@ export function useToy(run,kind) {
       run.emit(kind,'汉锣就绪 · 下滑震开前路')
       break
     case 'kite':
+      p.grinding=p.plunge=false
       p.flight=2.6
       p.slide=p.vy=p.flip=p.jumps=p.buffer=0
-      p.liftOff=p.y
+      p.liftOff=p.y+p.floor
+      p.cruise=3.6+p.floor
       for(let i=0;i<10;i++) run.items.push({
         kind:'coin',pickup:true,sky:true,lane:p.lane,
         z:p.distance+p.speed*(0.5+i*0.16),y:4.35+0.37*Math.sin(i*Math.PI/9)

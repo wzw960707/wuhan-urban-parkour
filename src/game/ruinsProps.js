@@ -25,7 +25,7 @@ function gem(k,x,y,z,r,color) {
 }
 function relic(kind,id) {
   const k=new Kit()
-  const tint={stardust:0x96a2ff,feather:0x6bfff6,chest:amber,hourglass:0xff7cc1,titan:0x9f97ff,fragment:palette[id][2]}[kind]
+  const tint={core:0x63ffed,stardust:0x96a2ff,feather:0x6bfff6,chest:amber,hourglass:0xff7cc1,titan:0x9f97ff,fragment:palette[id][2]}[kind]
   if(kind==='rune') {
     k.tube(0,0,0,1.05,1.05,.09,0x14496e,undefined,8)
     for(const r of [.76,.98]) k.ring(0,.065,0,r,.041,aqua,light,PI/2)
@@ -33,7 +33,11 @@ function relic(kind,id) {
     k.panel(0,.1,0,4,4,glow,aqua,0,-PI/2)
     return k.bake()
   }
-  if(kind==='stardust') {
+  if(kind==='core') {
+    gem(k,0,0,0,.39,aqua)
+    k.ring(0,0,0,.57,.055,amber,light)
+    k.ring(0,0,0,.48,.035,white,light,0,.8)
+  } else if(kind==='stardust') {
     for(let i=0;i<5;i++) {
       const a=i*PI*2/5
       gem(k,.44*Math.sin(a),.44*Math.cos(a),0,.155,i%2?aqua:white)

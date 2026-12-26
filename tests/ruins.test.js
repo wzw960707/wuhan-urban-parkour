@@ -292,7 +292,7 @@ test('断桥实际裁切跨块车道，奇境与武汉模型复用且不占新�
         assert.ok(Math.max(...zs)<=gap.z-gap.length+.0001||Math.min(...zs)>=gap.z+gap.length-.0001)
       }
       tile.setTile(start,[])
-      assert.equal(geo.drawRange.count,18)
+      assert.equal(geo.drawRange.count,3*8*6)
     }
     for(let id=0;id<8;id++) {
       const view=panorama(id), show=spectacle(id)

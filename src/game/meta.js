@@ -1,4 +1,4 @@
-import { weekRule } from './challenge.js'
+import { rules, weekRule } from './challenge.js'
 import { validTrace, ghostAt } from './rivals.js'
 import { themes, routeFor } from './route.js'
 import { biomes, artifacts, dailySeed, paceModes } from './ruins.js'
@@ -74,10 +74,11 @@ function load(raw) {
   for(const name of ['top','weekly','ruinsTop','ruinsWeekly']) {
     const ruins=name.startsWith('ruins')
     const clean=entries=>Array.isArray(entries)?entries.filter(entry=>entry&&
-      choice(ruins?recordModes:modes,entry.mode)&&choice(levels,entry.level)&&
+      choice(ruins?recordModes:modes,entry.mode)&&(entry.level==null||choice(levels,entry.level))&&
       amount(entry.score)===entry.score&&amount(entry.distance)===entry.distance&&
       (entry.map==null||entry.map===(ruins?'ruins':'wuhan'))).slice(0,10)
-      .map(entry=>({...entry,seed:validSeed(entry.seed)?entry.seed:0,risk:entry.risk===true})):[]
+      .map(entry=>({...entry,level:entry.level??'normal',rule:choice(rules,entry.rule)?entry.rule:null,
+        seed:validSeed(entry.seed)?entry.seed:0,risk:entry.risk===true})):[]
     profile[name]=clean(saved[name])
     for(const mode of Object.keys(ruins?recordModes:modes)) {
       const id=name+'-'+mode
@@ -308,7 +309,7 @@ export class Meta {
       profile.day.ruinsBest=score
       feedback.push('今日奇境新高 '+score)
     }
-    const entry={map,score,distance,mode,level,risk,seed,coins:player.coins,day:profile.day.id}
+    const entry={map,score,distance,mode,level,risk,rule:player.rule,seed,coins:player.coins,day:profile.day.id}
     const names=ruins?['ruinsTop','ruinsWeekly']:['top','weekly']
     for(const name of names) for(const list of [profile[name],profile.boards[name+'-'+mode]??=[]]) {
       list.push(entry)

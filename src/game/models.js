@@ -1,8 +1,8 @@
 import * as T from 'three'
-import { Kit, light, glow, shade, PI, mapped, canvas, texture } from './geometry.js'
+import { Kit, light, glow, shade, paintedMetal, glassGloss, warmWood, PI, mapped, canvas, texture } from './geometry.js'
 import { label, font } from './textures.js'
 import { hazard } from './bridge.js'
-import { LANE, floorAt, deck } from './route.js'
+import { LANE, floorAt, deck, deckAt } from './route.js'
 import { specialModel } from './bazaar.js'
 import { medallion, ruinModel, animateTrap } from './ruinsProps.js'
 import { citySkin, streetModel } from './cityProps.js'
@@ -233,19 +233,29 @@ function keycap(direction) {
   }))
 }
 
-export function boardwalk() {
-  const k=new Kit()
-  for(let i=1;i<deck.length;i++) {
-    const a=deck[i-1], b=deck[i], y=floorAt(a), h=floorAt(b)
-    const angle=Math.atan2(h-y,b-a), length=Math.hypot(b-a,h-y)
-    k.box(0,(h+y)/2-.093,-(a+b)/2,9.1,.19,length,0x354263,undefined,angle)
-    for(const s of [-1,1]) {
-      for(const x of [LANE/2,4.28]) k.beam([x*s,y+.025,-a],[x*s,h+.025,-b],.09,.045,0x59ffff,light)
-      k.beam([s*4.49,y+.58,-a],[s*4.49,h+.58,-b],.11,.12,0xffb42f,light)
-      for(let z=a;z<b;z+=3) k.box(4.49*s,floorAt(z)/2+.29,-z,.1,floorAt(z)+.58,.14,0x48c6d2)
-      for(let z=a+1;z<b-1;z+=2) {
-        k.beam([0,floorAt(z)+.03,-z],[s*4.23,floorAt(z)+.03,-z],.028,.035,0x7891a2)
-        if(i===1) for(const l of [-LANE,0,LANE]) k.beam([l,floorAt(z)+.07,-z],[l+.54*s,floorAt(z-.42)+.07,.42-z],.12,.1,0xffca50,light)
+export function boardwalk(type='open') {
+  const k=new Kit(), open=type==='open', glass=type==='glass'
+  const trim=glass?0xa1faff:open?0xffc350:0x69edff
+  for(const lane of open?[-1,0,1]:[1]) {
+    const x=lane*LANE
+    for(let i=1;i<deck.length;i++) {
+      const a=deck[i-1], b=deck[i], y=deckAt(type,a,lane), h=deckAt(type,b,lane)
+      if(!y&&!h) continue
+      const angle=Math.atan2(h-y,b-a), length=Math.hypot(b-a,h-y)
+      k.box(x,(h+y)/2-.09,-(a+b)/2,LANE-.02,.18,length,glass?0x88e6f1:open?0x354263:0xa4b0c4,glass?glassGloss:open?warmWood:paintedMetal,angle)
+      for(const s of [-1,1]) {
+        const edge=x+s*(LANE/2-.06)
+        k.beam([edge,y+.03,-a],[edge,h+.03,-b],.07,.055,trim,light)
+        if(lane*s===1) k.beam([edge,y+.47,-a],[edge,h+.47,-b],.08,.08,trim,light)
+        for(let z=a+1;z<b-.5;z+=2.5) {
+          const level=deckAt(type,z,lane)
+          if(lane*s===1) k.box(edge,level/2+.22,-z,.11,level+.45,.1,0x6faec2)
+          if(h>y) k.beam([x,level+.06,-z],[x+s*.62,deckAt(type,z-.48,lane)+.06,.48-z],.14,.09,trim,light)
+          if(!open&&h===y) {
+            k.box(x+s*1.17,y/2,-z,.13,y,2.5,glass?0x568ab7:0x2c5477)
+            k.box(x+s*1.25,y*.52,-z,.02,y*.58,2.14,glass?0xbef8ff:0x6cfbff,light)
+          }
+        }
       }
     }
   }
@@ -253,9 +263,9 @@ export function boardwalk() {
 }
 
 export function supplyGates() {
-  const k=new Kit()
-  for(const [index,{title,color}] of gates.entries()) {
-    const x=(index-1)*LANE
+  const group=new T.Group()
+  const cards=gates.map(({title,color})=>{
+    const k=new Kit(), x=0
     for(const s of [-1,1]) {
       k.box(x+s*1.24,2,0,.09,4,.15,color,light)
       k.panel(x+s*1.24,2,.1,1.25,6,glow,color)
@@ -264,8 +274,35 @@ export function supplyGates() {
     k.box(x,4.05,0,2.56,.14,.18,color,light)
     k.panel(x,3.58,.15,2.42,.71,label(title,'#101837','#'+color.toString(16)))
     k.panel(x,.05,0,3.25,4.7,glow,color,0,-PI/2)
+    const model=k.bake()
+    model.visible=false
+    group.add(model)
+    return model
+  })
+  group.offer=choices=>{
+    for(const card of cards) card.visible=false
+    choices.forEach((choice,i)=>{
+      const model=cards[gates.indexOf(choice)]
+      model.visible=true
+      model.position.x=(i-1)*LANE
+    })
   }
-  return k.bake()
+  return group
+}
+
+function sweepModel() {
+  const k=new Kit()
+  for(const s of [-1,1]) {
+    k.box(1.17*s,.76,0,.12,1.52,.14,0xff451f,light)
+    for(let j=0;j<3;j++) k.beam([s*.83,.06,.75+j*.65],[0,.06,.44+j*.65],.075,.07,0xff6542,light)
+  }
+  k.panel(0,.1,0,3.35,5.2,glow,0xff3b12,0,-PI/2)
+  const group=k.bake(), arm=new Kit()
+  arm.box(0,.68,0,2.33,.62,.44,0x682437)
+  for(const y of [.4,.8,1]) arm.box(0,y,.24,2.38,.08,.08,0xff6531,light)
+  arm.panel(0,.72,.25,3,1.68,glow,0xff3412)
+  group.add(arm.bake())
+  return group
 }
 
 function bonusModel(lantern) {
@@ -291,7 +328,7 @@ const cueHeights={...Object.fromEntries(Object.entries(hazards).map(([kind,h])=>
 export class Props {
   constructor(scene) {
     this.scene=scene
-    this.templates={lantern:bonusModel(true),packet:bonusModel(false),barrier:barrier(), low:lowGate(), bikes:bikes(), taxi:taxi(),
+    this.templates={sweep:sweepModel(),lantern:bonusModel(true),packet:bonusModel(false),barrier:barrier(), low:lowGate(), bikes:bikes(), taxi:taxi(),
       bowl:pickup('bowl'),doupi:pickup('doupi'),plum:pickup('plum'),magnet:pickup('magnet'),double:pickup('double') }
     for(const kind of ['duck','egg','soup','sesame',...toys]) this.templates[kind]=specialModel(kind)
     const lights=new Kit()
@@ -333,7 +370,7 @@ export class Props {
     this.used.delete(item)
     this.free[model.userData.key].push(model)
   }
-  update(items,distance,time,playerX=0,cue=null,mist=false,ruins=false) {
+  update(items,distance,time,playerX=0,cue=null,mist=false,ruins=false,route) {
     this.cue.visible=!!cue
     this.pulse.visible=!!cue?.ruins
     if(this.pulse.visible) {
@@ -349,7 +386,7 @@ export class Props {
       sprite.material.map=this.keys[direction]??=keycap(direction)
       sprite.material.opacity=ready?0.95:0.61
       sprite.scale.setScalar((ready?0.092:0.078)*Math.max(1,510/innerHeight))
-      sprite.position.set(item.lane*LANE,cueHeights[item.kind]+(ruins?0:floorAt(item.z))+0.08+0.045*Math.sin(time*6),distance-item.z+item.length+0.16)
+      sprite.position.set(item.lane*LANE,cueHeights[item.kind]+(ruins?0:floorAt(item.z,route,item.lane))+0.08+0.045*Math.sin(time*6),distance-item.z+item.length+0.16)
     }
     const turn=this.transform
     const currency=ruins?this.gold:this.coins
@@ -359,7 +396,7 @@ export class Props {
     for(const item of items) {
       const dz=item.z-distance
       if(item.gone||dz>=93||dz<=-9) continue
-      const floor=ruins?0:floorAt(item.z)
+      const floor=ruins?0:floorAt(item.z,route,item.lane)
       const x=item.lane*LANE, phase=time*3+item.z*0.09
       if(item.kind==='coin') {
         turn.position.set(x,floor+item.y+Math.sin(phase)*0.061,-dz)
@@ -388,7 +425,7 @@ export class Props {
         model=null
       }
       if(!model) {
-        const skin=citySkin(item)
+        const skin=item.sweep?'sweep':citySkin(item)
         const key=skin??(item.biome!=null&&!this.templates[item.kind]?item.kind+'-'+item.biome:item.kind)
         this.templates[key]??=skin?streetModel(skin):ruinModel(item.kind,item.biome)
         this.free[key]??=[]
@@ -406,7 +443,11 @@ export class Props {
       }
       model.visible=true
       model.position.set(x,item.y+floor,-dz)
-      if(!item.pickup&&item.biome!=null) animateTrap(model,item,time)
+      if(item.sweep) {
+        const arm=model.children.at(-1)
+        arm.scale.x=Math.max(.05,Math.min(1,(19-dz)/11))
+        arm.position.x=(1-arm.scale.x)*(item.lane||1)*1.15
+      } else if(!item.pickup&&item.biome!=null) animateTrap(model,item,time)
       if(item.kind==='boost'||item.kind==='rune') model.position.y=floor+0.045
       else if(item.pickup) {
         model.rotation.y=Math.sin(phase)*0.52

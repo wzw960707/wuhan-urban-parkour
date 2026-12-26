@@ -311,7 +311,7 @@ function frame(now) {
     if(run.p.finished) settle()
     else if(run.p.dead) {
       crashTime+=dt
-      if(crashTime>=0.37) {
+      if(crashTime>=0.72) {
         if(run.p.revived||run.p.practice) settle()
         else { meta.refresh();ui.set('revive',run.p) }
       }
@@ -320,13 +320,14 @@ function frame(now) {
   }
   if(animating||ticking||dirty) {
     const p=run.p
-    const delta=animating?dt:ticking?dt*p.scale:0
+    const delta=animating||ticking&&p.dead?dt:ticking?dt*p.scale:0
     const danger=ticking?approaching(p,run.items):null
     const cue=tutorialCue(p,danger,run.items,p.ruins?p.lessons??profile.ruinsTutorial:profile.tutorial)
     if(cue?.ruins) cue.item.taught=true
     ui.prompt(p,cue,danger,run.items)
-    props.update(menu?noItems:run.items,p.distance,p.ruins?p.time:world.time,p.x,cue,p.street==='steam',p.ruins)
+    props.update(menu?noItems:run.items,p.distance,p.ruins?p.time:world.time,p.x,cue,p.street==='steam',p.ruins,p.route)
     world.draw(p,delta,menu,ui.state==='shop',menu?noItems:run.items)
+    effects.morning=world.sky.morning
     effects.draw(p,world.time,delta,world.sky.night,menu,world.camera,cue?null:danger,run.items,world.runner)
     dirty=false
     $('boot').hidden=true

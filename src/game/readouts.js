@@ -51,6 +51,7 @@ export function statusLine(p) {
   const protection=p.grace?'保护 '+Math.ceil(p.grace)+'s':p.shield?'护盾 ×'+p.shield:'无盾'
   const parts=[]
   if(p.drag) parts.push('减速')
+  if(p.styles?.length) parts.push(p.styles.map(c=>c.title).join(' / '))
   if(p.gong) parts.push('↓ 鸣锣')
   if(p.sesame) parts.push(`爆币 ×${p.bounces}`)
   for(const [key,name] of buffs) if(p[key]) parts.push(name+Math.ceil(p[key])+'s')
@@ -65,5 +66,5 @@ export function ruinsPrompt(p,item,items) {
     either:'左右避让',jump:'↑ 跳跃',slide:'↓ 滑铲'}[dir]
   const exit=(item.z-p.distance+item.length+.27)/p.speed
   const ready=dir==='slide'?exit<=p.gear.slide-.05:dir==='jump'?exit<=.71:true
-  return {ready,text:hazards[item.kind].name+' · '+(ready?'':'准备 ')+action}
+  return {ready,text:(item.sweep?'守卫横扫':hazards[item.kind].name)+' · '+(ready?'':'准备 ')+action}
 }

@@ -20,7 +20,7 @@ export function lamp(k, x, z, high=false) {
   } else {
     k.tube(x,height-0.42,z,0.19,0.09,0.21,steel)
     k.tube(x,height,z,0.26,0.17,0.65,0xffeeb4,light,6)
-    k.tube(x,height+0.43,z,0.06,0.38,0.24,steel,6)
+    k.tube(x,height+0.43,z,0.06,0.38,0.24,steel,undefined,6)
     k.ball(x,height+0.61,z,0.08,0.11,0.08,warm)
     k.panel(x,height,z+0.28,3.95,3.95,glow,0xff9b37)
   }

@@ -2,7 +2,7 @@ import * as T from 'three'
 import { trails } from './shop.js'
 import { LANE, floorAt } from './route.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { Kit, light, PI, shade, random, glow } from './geometry.js'
+import { Kit, light, PI, shade, softCloth, paintedMetal, random, glow } from './geometry.js'
 
 const red=0xff3513, hot=0xff5618, darkRed=0x9b231e, white=0xfff4dc
 const fabric=0x182039, leather=0x101527, cloth=0x2a344e, seam=0x535a71, skin=0xda7950, hair=0x211625
@@ -39,7 +39,7 @@ function head() {
   return k
 }
 function jacket(red,hot,darkRed,neon) {
-  const k=new Kit()
+  const k=new Kit(softCloth)
   rounded(k,0,0.062,0,0.432,0.26,0.32,0.084,fabric)
   rounded(k,0,0.306,0,0.483,0.494,0.335,0.115,red)
   k.ball(0,0.455,0,0.32,0.213,0.195,hot,undefined,2)
@@ -84,7 +84,7 @@ function jacket(red,hot,darkRed,neon) {
   return k
 }
 function arm(torso,s,red,hot,darkRed) {
-  const k=new Kit()
+  const k=new Kit(softCloth)
   k.ball(0,-0.032,0,0.121,0.151,0.121,hot,undefined,2)
   k.tube(0,-0.178,0,0.113,0.092,0.295,red)
   for(const y of [-0.115,-0.17]) k.tube(0,y,0,0.118,0.116,0.029,white)
@@ -166,7 +166,7 @@ function pack(guard) {
 }
 
 function board(wave) {
-  const k=new Kit(), tint=wave?0x49edff:0xffc640
+  const k=new Kit(paintedMetal), tint=wave?0x49edff:0xffc640
   rounded(k,0,0.136,0,0.574,0.091,1.62,0.045,wave?0x136fb9:0xb13228)
   rounded(k,0,0.181,0,0.51,0.018,1.46,0.009,leather)
   for(const end of [-1,1]) {
@@ -188,7 +188,39 @@ function board(wave) {
   return k
 }
 
-const palettes={runner:[red,hot,darkRed],guard:[0x197cec,0x49fcff,0x12246f],
+// The visor repeats the expression on a rear LED strip for the chase camera.
+function visor(state) {
+  const k=new Kit()
+  const ink={idle:0x83efef,stun:0xff5534,dash:0xffcb37,record:0xfff14d,dodge:0x61ff96}[state]
+  for(const f of [-1,1]) {
+    const z=f*.267
+    rounded(k,0,.207,z,.391,.145,.053,.024,0x0a1227)
+    for(const s of [-1,1]) {
+      const x=s*.084
+      const line=(a,b,c,d)=>k.beam([x+a,.207+b,z+f*.035],[x+c,.207+d,z+f*.035],.021,.021,ink,light)
+      if(state==='stun') {
+        line(-.034,-.035,.034,.035);line(-.034,.035,.034,-.035)
+      } else if(state==='record') {
+        line(-.04,0,.04,0);line(0,-.043,0,.043)
+      } else if(state==='dodge') {
+        line(-.045,-.02,0,.027);line(0,.027,.045,-.02)
+      } else if(state==='dash') line(-s*.044,-.025,s*.055,.032)
+      else line(0,-.031,0,.031)
+    }
+  }
+  return k
+}
+function crest() {
+  const k=new Kit(paintedMetal)
+  for(const s of [-1,1]) {
+    for(let i=0;i<3;i++) k.beam([s*.17,.16,.04],[s*(.29+.055*i),.68-i*.13,.1],.094,.075,i%2?0xdf4623:0xffbb4b)
+    k.beam([0,.27,.26],[s*.22,.38,.17],.063,.066,0xffce70,light)
+    k.ring(s*.255,.09,0,.068,.014,0xffcb73,light)
+  }
+  k.box(0,.423,.195,.122,.122,.064,0x5cffdb,light,0,0,PI/4)
+  return k
+}
+const palettes={walker:[0xa62636,0xffac3b,0x2f1028],runner:[red,hot,darkRed],guard:[0x197cec,0x49fcff,0x12246f],
   courier:[0x00ba85,0x9aff6c,0x126357],neon:[0xac32ff,0xffdc33,0x45167e]}
 const {lerp,damp,clamp}=T.MathUtils
 const pose=(run,air,slide,j,s)=>lerp(lerp(run,air,j),slide,s)
@@ -219,6 +251,14 @@ export class Runner {
     }
     this.boards={wave:pivot(root,0,0,0,board(true)),crane:pivot(root,0,0,0,board(false))}
     this.head=pivot(this.torso,0,0.627,-0.028,head())
+    this.faces=Object.fromEntries(['idle','stun','dash','record','dodge'].map(id=>[id,pivot(this.head,0,0,0,visor(id))]))
+    this.crown=pivot(this.head,0,0,0,crest())
+    const cloak=new Kit(softCloth)
+    for(let i=-2;i<=2;i++) {
+      cloak.beam([i*.1,0,0],[i*.164,-.65+.06*Math.abs(i),.36],.174,.055,i%2?0xc12b31:0x832037)
+      cloak.box(i*.16,-.62+.06*Math.abs(i),.36,.164,.048,.07,0xffce5f,light)
+    }
+    this.cloak=pivot(this.torso,0,.568,.36,cloak)
     this.helmet=pivot(this.head,0,0,0,headgear(true))
     this.cap=pivot(this.head,0,0,0,headgear(false))
     this.plate=pivot(this.torso,0,0,0,pack(true))
@@ -274,6 +314,14 @@ export class Runner {
     }
     this.landing=ring(0x33fff1)
     this.gong=ring(0xffcb37)
+    this.energy=ring(0x51ffdd)
+    const flare=new Kit()
+    for(let i=0;i<12;i++) {
+      const a=i*PI/6
+      flare.tube(.74*Math.sin(a),.23,.74*Math.cos(a),.005,.086,.27+.28*(i%2),i%2?0xffce54:0x73ffdd,light,4,-.42)
+    }
+    this.flares=flare.bake()
+    scene.add(this.flares)
     this.underglow=new T.Mesh(new T.PlaneGeometry(1.18,2.48),glow.clone())
     this.underglow.material.vertexColors=false
     this.underglow.rotation.x=-PI/2
@@ -283,27 +331,47 @@ export class Runner {
     this.reset()
   }
   reset() {
+    this.crash=this.inertia=this.lateral=this.idleTime=0
+    this.previousX=0
     this.phase=this.jump=this.slide=this.lean=this.sprint=0
     this.group.rotation.set(0,0,0)
   }
-  update(p,dt,landing=null) {
+  update(p,dt,landing=null,menu=false) {
+    const hero=p.gear.hero, guard=hero==='guard', courier=hero==='courier', walker=hero==='walker'
+    this.idleTime+=dt
+    const idle=Math.sin(this.idleTime*2.35)
+    const salute=p.salute>p.time?Math.sin(PI*(p.salute-p.time)/.72):0
+    const face=p.dead||p.drag?'stun':salute?'record':p.focus?'dodge':p.dash?'dash':'idle'
+    for(const id in this.faces) this.faces[id].visible=id===face
+    this.crown.visible=this.cloak.visible=walker
+    this.torso.scale.set(guard?1.3:courier?.86:walker?1.09:1,guard?1.08:courier?1.12:1,guard?1.19:courier?.91:1)
+    this.head.scale.setScalar(courier?.91:hero==='runner'?1.07:1)
+    if(dt>0) {
+      const lateral=(p.x-this.previousX)/dt
+      const force=clamp((lateral-this.lateral)/dt*.002,-.7,.7)+p.windDirection*.42
+      this.inertia=damp(this.inertia,force,10,dt)
+      this.previousX=p.x
+      this.lateral=lateral
+    }
+    this.cloak.rotation.set(-.23+.13*idle-p.speed*.009,-this.inertia,.12*idle+this.inertia*.32)
+    this.crash=p.dead?Math.min(1,this.crash+dt/.62):0
     const riding=p.gear.board!=='shoes'
     const trail=trails[p.gear.trail]
     this.underglow.visible=riding&&!!trail
     if(this.underglow.visible) this.underglow.material.color.set(trail.color)
-    this.phase+=dt*(riding?4.2:13.2+0.21*(p.speed-15))*(p.y>0?0.4:1)
+    this.phase+=dt*(menu?1.6:guard?11:courier?17:riding?4.2:13.2+0.21*(p.speed-15))*(p.y>0?0.4:1)
     const wave=Math.sin(this.phase),stride=Math.cos(this.phase)
     const outfit=p.gear.skin==='classic'?p.gear.hero:p.gear.skin
     for(const id in this.outfits) this.outfits[id].group.visible=id===outfit
     for(const id in this.boards) this.boards[id].visible=id===p.gear.board
     this.helmet.visible=this.plate.visible=p.gear.hero==='guard'
     this.cap.visible=this.satchel.visible=this.scarf.visible=p.gear.hero==='courier'
-    this.scarf.rotation.set(-0.14+wave*0.22,-0.41+stride*0.21,0)
+    this.scarf.rotation.set(-0.14+wave*0.22,-0.41+stride*0.21-this.inertia,0)
     this.satchel.rotation.set(wave*.045,-wave*.08,0)
     this.plate.rotation.set(-wave*.025,wave*.045,0)
     this.rimLight.intensity=.62+.16*Math.sin(this.phase*.7)
     this.warmLight.intensity=.29+.09*Math.cos(this.phase*.63)
-    const j=this.jump=damp(this.jump,p.y>0?1:0,18,dt)
+    const j=this.jump=damp(this.jump,p.y>0&&!p.grinding?1:0,18,dt)
     const s=this.slide=damp(this.slide,p.slide>0?1:0,p.slide?31:18,dt)
     const d=this.sprint=damp(this.sprint,p.dash||p.boost?1:0,12,dt)
     this.group.scale.setScalar(p.mini?.54:p.giant?1.46:1)
@@ -312,9 +380,21 @@ export class Runner {
     this.shadow.visible=!p.overGap
     this.landing.visible=!!landing
     if(landing) {
-      this.landing.position.set(landing.lane*LANE,.15+(p.ruins?0:floorAt(landing.z)),p.distance-landing.z)
+      this.landing.position.set(landing.lane*LANE,.15+(p.ruins?0:floorAt(landing.z,p.route,landing.lane)),p.distance-landing.z)
       this.landing.material.color.setHex(landing.danger?0xff263f:0x26fff2)
       this.landing.scale.setScalar(.91+.09*Math.cos(p.time*13))
+    }
+    const charge=p.dash?p.dash/p.gear.duration:p.energy/100
+    this.energy.visible=charge>0&&!menu
+    this.energy.geometry.setDrawRange(0,Math.round(48*charge)*6)
+    this.energy.position.set(p.x,p.y+p.floor+.072,0)
+    this.energy.scale.setScalar(.74+.025*Math.sin(p.time*9))
+    this.energy.material.color.setHex(p.dash||charge>=1?0xffb127:p.ruins?0x78ffce:0x50cdff)
+    this.flares.visible=!menu&&charge>=1
+    if(this.flares.visible) {
+      this.flares.position.copy(this.energy.position)
+      this.flares.rotation.y=p.time*3
+      this.flares.scale.y=.83+.38*Math.sin(p.time*12)
     }
     this.gong.visible=!!p.gong
     if(p.gong) {
@@ -328,12 +408,23 @@ export class Runner {
     this.group.position.set(p.x,p.floor+p.y,0)
     this.group.rotation.set(0,this.lean*0.6+(riding?wave*0.09:0),this.lean*0.24)
     this.spin.rotation.x=p.flip?-PI*2*(1-p.flip/0.5):riding?clamp(-p.vy*0.021,-0.23,0.18)*j:0
+    if(this.crash) this.spin.rotation.x=-2*PI*Math.min(1,this.crash/.77)
+    if(menu) this.group.rotation.y=idle*.21+.38*Math.sin(this.idleTime*.76)
     const rest=riding?1.033+0.021*wave:0.884+0.084*wave*wave
-    const hipY=pose(rest,riding?0.911:0.88,riding?0.52:0.343,j,s)-p.land*(1-s)*0.13
+    const hipY=this.crash?lerp(.84,.235,this.crash):p.grinding?.77:menu?(riding?1.01:.934)+.018*idle:pose(rest,riding?0.911:0.88,riding?0.52:0.343,j,s)-p.land*(1-s)*0.13
     this.pelvis.position.y=hipY
     this.torso.rotation.set(pose(-0.19-d*0.26,-0.32,1.02,j,s)-p.land*0.18*(1-s)+p.drag*0.85,
       (riding?-0.39+wave*0.08:wave*0.18)*(1-s),this.lean*0.78-stride*0.04)
     this.head.rotation.set(0.13+0.1*d-s*0.51, riding?0.26:-wave*0.08,0)
+    if(guard) this.torso.rotation.y*=.47
+    if(courier) this.torso.rotation.x-=.19*(1-s)
+    if(walker) this.torso.rotation.y+=.2*stride
+    if(p.leftBus) this.head.rotation.y-=.41
+    if(menu) {
+      this.torso.rotation.set(-.053+.046*idle,.13*idle,0)
+      this.head.rotation.y=.56*Math.sin(this.idleTime*1.34)
+    }
+    if(this.crash) this.torso.rotation.x=.35*this.crash
     for(let i=0;i<2;i++) {
       const side=i*2-1, f=side*wave, t=side*stride
       const {upper,lower}=this.outfits[outfit].arms[i]
@@ -344,10 +435,24 @@ export class Runner {
         upper.rotation.set(-0.25,0,side*(2.38+0.09*wave))
         lower.rotation.x=0.46
       }
+      if(!p.flight&&!p.slide) {
+        if(guard) { upper.rotation.x*=.53;lower.rotation.x+=.38 }
+        if(courier) upper.rotation.x-=.47
+        if(walker) upper.rotation.z+=side*.44
+        if(p.grinding) upper.rotation.set(-.15,0,side*(1.32+.17*f))
+        if(menu) {
+          upper.rotation.set(-.18+.09*f,0,side*.29)
+          lower.rotation.x=.51+.2*f
+          if(i) upper.rotation.z+=Math.max(0,idle)**4*1.87
+        }
+        if(i&&salute) upper.rotation.z+=salute*2.42
+      }
+      if(this.crash) upper.rotation.set(-.9,0,side*.53)
       const swing=Math.max(0,t)
-      const footY=riding?0.31:pose(0.12+0.069*f*f+0.445*swing**1.5,0.44+0.135*side,0.142,j,s)
-      const footZ=riding?side*0.311:pose(-0.294*f+0.28*swing,-side*0.41,-0.797+i*0.26,j,s)
-      plant(this.legs[i],hipY-footY,footZ,riding?0:pose(-swing*0.91,-0.45,0.23,j,s),side*(riding?0.034:0.073))
+      const footY=this.crash?.12:riding?0.31:pose(0.12+0.069*f*f+0.445*swing**1.5,0.44+0.135*side,0.142,j,s)
+      const footZ=this.crash?-.74:riding?side*0.311:pose(-0.294*f+0.28*swing,-side*0.41,-0.797+i*0.26,j,s)
+      const planted=(menu||p.grinding)&&!riding
+      plant(this.legs[i],hipY-(planted?.12:footY),planted?side*.16:footZ,riding||planted?0:pose(-swing*0.91,-0.45,0.23,j,s),side*(riding?0.034:0.073))
     }
     this.shadow.position.set(p.x,p.floor,0)
     this.shadow.scale.setScalar(1/(1+p.y*0.19))
