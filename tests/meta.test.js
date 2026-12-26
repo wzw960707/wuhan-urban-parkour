@@ -100,8 +100,8 @@ test('总榜与周榜的 NPC 靶子只读显示，周一重置也不写入成绩
   function check(board) {
     const before=storage.getItem(key)
     const html=rankPanel(meta.data,board)
-    assert.equal(html.match(/NPC 靶子/g).length,4)
-    for(const name of ['光谷加班王','轮渡老司机','汉口飞毛腿','蛇山夜跑侠']) assert.ok(html.includes(name))
+    assert.equal(html.match(/NPC 靶子/g).length,5)
+    for(const name of ['江城传说','光谷加班王','轮渡老司机','汉口飞毛腿','蛇山夜跑侠']) assert.ok(html.includes(name))
     assert.equal(storage.getItem(key),before)
     assert.equal(JSON.stringify(meta.data),before)
     assert.doesNotMatch(before,/NPC|汉口飞毛腿|光谷加班王|轮渡老司机|蛇山夜跑侠/)

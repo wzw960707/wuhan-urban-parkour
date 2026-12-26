@@ -1,15 +1,17 @@
 import { colors as cityColors } from './market.js'
+import { trails } from './shop.js'
 import { hazards } from './ruins.js'
 import { Vector3 } from 'three'
-import { LANE, indoors } from './route.js'
+import { LANE, indoors, floorAt } from './route.js'
 import { evadeDirection, speedRatio } from './run.js'
 
-const colors={...cityColors,feather:'#96ffff',titan:'#b89cff',rune:'#4bffe9',fragment:'#fffab8',chest:'#ffba35',hourglass:'#fa8aff',escape:'#8dffee'}
+const colors={...cityColors,ramp:'#5cffff',breakthrough:'#ffe664',stamp:'#7bffe4',gate:'#a4ffec',lantern:'#ff604d',packet:'#ffe662',stardust:'#a6a1ff',feather:'#96ffff',titan:'#b89cff',rune:'#4bffe9',fragment:'#fffab8',chest:'#ffba35',hourglass:'#fa8aff',escape:'#8dffee'}
 const height={...Object.fromEntries(Object.entries(hazards).map(([id,h])=>[id,h.cue])),bus:3.56,taxi:2.29,bikes:1.26,barrier:1.58,low:3.34}
 const rotation={left:-Math.PI/2,right:Math.PI/2,left2:-Math.PI/2,right2:Math.PI/2,jump:0,slide:Math.PI}
 const lights={rain:'#ffdc63',carnival:'#ff8663',narrow:'#d095ff',rest:'#69ffec'}
 
 export function trailColor(p) {
+  if(trails[p.gear.trail]) return trails[p.gear.trail].color
   if(p.giant) return '#b3adff'
   if(p.dash) return p.dash>p.gear.duration-0.45?'#fff8c1':p.dash>0.8?'#ffc332':'#ff6738'
   if(p.flight||p.boost||p.duck||p.mini) return colors[p.flight?'kite':p.boost?'boost':p.duck?'duck':'mini']
@@ -68,14 +70,15 @@ export class Effects {
     const crash=['hit','crash','smash'].includes(kind)
     const coin=kind==='coin'
     if(['doubleJump','slide','drop','bomb','revive','boost','surf','meal','mini','fragment','dodge','smash'].includes(kind)) {
-      const foot=this.point.set(player.x,player.y+0.12,0).project(camera)
+      const foot=this.point.set(player.x,player.floor+player.y+0.12,0).project(camera)
       this.rings.push({left:(foot.x+1)*innerWidth/2,top:(1-foot.y)*innerHeight/2,life:1,bomb:kind==='bomb',color:colors[kind]??(kind==='smash'?'#ffb55d':'#a7ffff')})
     }
+    const trail=trails[player.gear.trail]
     const tint=colors[kind]
     if(!crash&&!coin&&!tint&&!['bowl','doupi','plum','dash','magnet','double','land','tier','doubleJump','dodge'].includes(kind)) return
     if(crash) this.flash=kind==='hit'?.18:kind==='smash'?.09:.28
-    const v=this.point.set(player.x,player.y+(kind==='land'?0:1.07),0).project(camera)
-    for(let i=0;i<(crash?41:coin?5:16);i++) {
+    const v=this.point.set(player.x,player.floor+player.y+(kind==='land'?0:1.07),0).project(camera)
+    for(let i=0;i<(kind==='breakthrough'?54:crash?41:coin?5:16);i++) {
       const a=Math.random()*Math.PI*2, f=(crash?550:215)*Math.random()
       const o=this.pool.pop()??{}
       o.surface='spark'
@@ -88,13 +91,27 @@ export class Effects {
       o.col=tint?(i%3?tint:'#fffbd8'):kind==='land'?trailColor(player):kind==='doupi'?(i%2?'#80ffad':'#ffdd67'):
         kind==='plum'?(i%2?'#a7ffff':'#ff6595'):kind==='hit'||kind==='dodge'?(i%2?'#a7ffff':'#46beff'):
         i%2?'#ffab19':crash?'#ff5425':'#fff997'
+      if(kind==='breakthrough') {
+        o.x=innerWidth*(i%2?.16:.84)
+        o.y=innerHeight*.58
+        o.vx=(i%2?1:-1)*innerWidth*(.1+.5*Math.random())
+        o.vy=-180-300*Math.random()
+        o.t=.84
+        o.col=['#ffcf3b','#76ffda','#ff74b1','#fdf5ce'][i%4]
+        o.radius=5
+        o.surface='ribbon'
+      }
+      if(kind==='hit'&&trail) {
+        o.surface='crystal'
+        o.col=i%2?trail.color:trail.accent
+      }
       this.particles.push(o)
     }
   }
   cue(item,items,p,camera) {
     const c=this.ctx, w=innerWidth, h=innerHeight
     const gap=item.z-p.distance-item.length
-    const v=this.point.set(item.lane*LANE,height[item.kind],-gap).project(camera)
+    const v=this.point.set(item.lane*LANE,height[item.kind]+(p.ruins?0:floorAt(item.z)),-gap).project(camera)
     const direction=evadeDirection(item,items,p)
     const radius=Math.max(14,Math.min(23,h*0.031))
     const x=Math.max(radius+3,Math.min(w-radius-3,(v.x+1)*w/2))
@@ -105,8 +122,17 @@ export class Effects {
     c.scale(radius,radius)
     c.fillStyle='#0a162fef'
     c.lineWidth=0.11
-    c.strokeStyle=gap<p.speed*0.46?'#ff7051':'#ffda68'
-    c.beginPath();c.arc(0,0,1,0,Math.PI*2);c.fill();c.stroke()
+    const vertical=direction==='jump'||direction==='slide'
+    c.strokeStyle=direction==='jump'?'#68ff82':direction==='slide'?'#3decff':gap<p.speed*0.46?'#ff7051':'#ffda68'
+    c.lineJoin='round'
+    c.beginPath()
+    if(vertical) {
+      const sign=direction==='jump'?1:-1
+      c.moveTo(0,-1.18*sign);c.lineTo(1.14,.85*sign);c.lineTo(-1.14,.85*sign)
+      c.closePath()
+    } else c.roundRect(-1.12,-.8,2.24,1.6,.48)
+    c.fill();c.stroke()
+    if(vertical) c.translate(0,direction==='jump'?.16:-.16)
     if(direction!=='either') c.rotate(rotation[direction])
     c.lineCap='round'
     c.lineJoin='round'
@@ -128,17 +154,17 @@ export class Effects {
     c.stroke()
     c.restore()
   }
-  wake(p,runner,camera,pace,color) {
+  wake(p,runner,camera,pace,color,preview=false) {
     const c=this.ctx, w=innerWidth,h=innerHeight
-    const riding=p.gear.board!=='shoes'
+    const riding=p.gear.board!=='shoes', trail=trails[p.gear.trail]
     const step=Math.floor((riding?p.distance*.83:runner.phase)/Math.PI)
-    const contact=this.footfall!==step&&!p.y&&!p.slide
+    const contact=!preview&&this.footfall!==step&&!p.y&&!p.slide
     this.footfall=step
     if(p.flip) return
     for(let i=0;i<2;i++) {
       const side=i*2-1
       const foot=this.point
-      if(riding) foot.set(p.x+side*0.19,p.y+0.14,0.64)
+      if(riding) foot.set(p.x+side*0.19,p.floor+p.y+0.14,0.64)
       else foot.set(0,-0.09,0.12).applyMatrix4(runner.legs[i].ankle.matrixWorld)
       foot.project(camera)
       const x=(foot.x+1)*w/2, y=(1-foot.y)*h/2
@@ -155,6 +181,33 @@ export class Effects {
           spark.surface=surface
           this.particles.push(spark)
         }
+      }
+      if(trail) {
+        const t=runner.phase+i*2, length=h*(.08+.07*pace)
+        c.save()
+        c.translate(x,y)
+        c.strokeStyle=trail.color
+        c.fillStyle=trail.accent
+        c.globalAlpha=.83
+        c.lineWidth=2.6
+        if(p.gear.trail==='thunder') {
+          c.beginPath();c.moveTo(0,0)
+          for(let j=1;j<=6;j++) c.lineTo(side*j*3+Math.sin(j*61+t*2)*7,j*length/6)
+          c.stroke()
+        } else for(let j=0;j<9;j++) {
+          const f=(j/9+t*.12)%1
+          const dx=side*length*f*.25+Math.sin(j*3+t)*8*f
+          c.fillStyle=j%2?trail.accent:trail.color
+          c.globalAlpha=1-f
+          if(p.gear.trail==='aurora') {
+            c.fillRect(dx-3,f*length,7,1.4)
+            c.fillRect(dx,f*length-3,1.4,7)
+          } else {
+            const petal=p.gear.trail==='petals'
+            c.beginPath();c.ellipse(dx,f*length,petal?3:2,petal?5:11,petal?t+j:side*-.2,0,Math.PI*2);c.fill()
+          }
+        }
+        c.restore()
       }
       if(!p.dash&&!p.boost&&!p.duck&&!p.flight&&!p.focus&&!riding&&pace<0.31) continue
       const length=h*(p.dash?0.22:p.focus?0.12:0.038+pace*0.085)
@@ -219,10 +272,11 @@ export class Effects {
       c.restore()
     }
   }
-  draw(p,time,dt,mode,menu,camera,danger,items,runner) {
+  draw(p,time,dt,night,menu,camera,danger,items,runner) {
     const w=innerWidth,h=innerHeight,c=this.ctx
     c.clearRect(0,0,w,h)
-    if(!p.ruins&&mode===1&&(menu||!indoors(p.area)&&p.zone!=='rest')) {
+    if(!p.ruins&&night>0&&(menu||!indoors(p.area)&&p.zone!=='rest')) {
+      c.globalAlpha=night
       c.strokeStyle='#9ad4ff58';c.lineWidth=1
       c.beginPath()
       for(const drop of this.rain) {
@@ -230,8 +284,12 @@ export class Effects {
         c.moveTo(x,y);c.lineTo(x+1.8,y+drop.speed*22)
       }
       c.stroke()
+      c.globalAlpha=1
     }
-    if(menu) return
+    if(menu) {
+      if(trails[p.gear.trail]) this.wake(p,runner,camera,.4,trailColor(p),true)
+      return
+    }
     if(p.chase) this.chase(p)
     if(p.zone) {
       c.fillStyle=lights[p.zone]
@@ -287,7 +345,9 @@ export class Effects {
     for(const o of this.particles) {
       o.x+=o.vx*dt;o.y+=o.vy*dt;o.vy+=dt*579;o.t-=dt
       c.fillStyle=o.col;c.globalAlpha=Math.min(1,Math.max(0,o.t*4))
-      if(o.surface==='water') {
+      if(o.surface==='ribbon') {
+        c.save();c.translate(o.x,o.y);c.rotate(o.t*13);c.fillRect(-2,-6,4,12);c.restore()
+      } else if(o.surface==='water') {
         c.beginPath();c.ellipse(o.x,o.y,o.radius*1.8,o.radius*.55,0,0,Math.PI*2);c.strokeStyle=o.col;c.lineWidth=1;c.stroke()
       } else if(o.surface==='ice'||o.surface==='crystal') {
         c.save();c.translate(o.x,o.y);c.rotate(o.t*8);c.beginPath();c.moveTo(0,-o.radius*1.3);c.lineTo(o.radius,0);c.lineTo(0,o.radius*1.3);c.lineTo(-o.radius,0);c.closePath();c.fill();c.restore()

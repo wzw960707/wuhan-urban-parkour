@@ -2,12 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Run, STEP, approaching } from '../src/game/run.js'
 import { ruinObstacle } from '../src/game/ruins.js'
-import { compactCount, statusLine, ruinsPrompt } from '../src/game/readouts.js'
+import { compactCount, statusLine, ruinsPrompt, liveBuffs } from '../src/game/readouts.js'
 
 test('小屏仪表保留保护与关键状态，暂停可查全部计时',()=>{
   const {p}=new Run()
   Object.assign(p,{egg:5.3,magnet:9,double:7,boost:.3,grace:.1,streak:20})
-  assert.equal(statusLine(p,true),'保护 1s · 提速1s · 暖胃6s · +3')
+  assert.deepEqual(liveBuffs(p).map(b=>b.name),['保护','提速','暖胃','磁铁','双倍'])
+  assert.deepEqual(liveBuffs(p).filter(b=>b.urgent).map(b=>b.key),['grace','boost'])
   assert.match(statusLine(p),/磁铁9s · 双倍7s · 20 连击/)
   assert.equal(compactCount(9999.9),'9999')
   assert.equal(compactCount(120500),'120500')

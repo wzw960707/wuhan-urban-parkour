@@ -226,7 +226,7 @@ export class AudioFX {
     pitch.exponentialRampToValueAtTime(b,t+duration)
     node.start(t);node.stop(t+duration+0.02)
   }
-  play(name) {
+  play(name,chain=1) {
     if(name==='start') {
       this.beat=this.nextBeat=0
       this.tempo=104
@@ -256,10 +256,10 @@ export class AudioFX {
       case 'arm': v(380,660,.13,.21,'triangle');v(510,790,.12,.21,'triangle',.3);break
       case 'titan': v(69,143,.78,.51,'triangle');v(650,97,.6,.6,'noise');break
       case 'hourglass': v(970,157,.84,.34);break
-      case 'feather': case 'rune':
+      case 'ramp': case 'feather': case 'rune':
         v(220,927,.49,.44);v(1200,4100,.53,.19,'noise')
         break
-      case 'chest': case 'fragment': case 'escape':
+      case 'breakthrough': case 'stamp': case 'gate': case 'packet': case 'lantern': case 'stardust': case 'chest': case 'fragment': case 'escape':
         for(const [i,f] of [440,660,880,1320].entries()) v(f,f,.49,.36,'sine',i*.071)
         break
       case 'coin': {
@@ -274,7 +274,11 @@ export class AudioFX {
       case 'turn': v(660,300,0.15,0.22,'noise');break
       case 'slide': v(1740,340,0.43,0.69,'noise');break
       case 'drop': v(920,60,0.23,0.57,'triangle');v(2000,115,0.27,0.53,'noise');break
-      case 'dodge': v(1600,160,0.32,0.62,'noise');v(660,1320,0.35,0.46,'sine',0.08);break
+      case 'dodge': {
+        const pitch=660*2**((Math.max(1,chain)-1)/6)
+        v(1600,160,0.32,0.62,'noise');v(pitch,pitch*2,0.35,0.46,'sine',0.08)
+        break
+      }
       case 'tier': case 'reward': case 'finish':
         for(const [index,pitch] of [523,659,784].entries()) v(pitch,pitch,0.24,0.33,'triangle',index*0.07)
         break

@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { LANE } from './route.js'
+import { trails } from './shop.js'
+import { LANE, floorAt } from './route.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { Kit, light, PI, shade, random, glow } from './geometry.js'
 
@@ -262,6 +263,22 @@ export class Runner {
         object.receiveShadow=true
       }
     })
+    const ring=color=>{
+      const mesh=new T.Mesh(new T.RingGeometry(.81,1,48),new T.MeshBasicMaterial({
+        color,transparent:true,opacity:.94,depthWrite:false,side:T.DoubleSide,toneMapped:false
+      }))
+      mesh.rotation.x=-PI/2
+      mesh.visible=false
+      scene.add(mesh)
+      return mesh
+    }
+    this.landing=ring(0x33fff1)
+    this.gong=ring(0xffcb37)
+    this.underglow=new T.Mesh(new T.PlaneGeometry(1.18,2.48),glow.clone())
+    this.underglow.material.vertexColors=false
+    this.underglow.rotation.x=-PI/2
+    this.underglow.position.y=.085
+    root.add(this.underglow)
     scene.add(this.shadow,this.guard)
     this.reset()
   }
@@ -269,8 +286,11 @@ export class Runner {
     this.phase=this.jump=this.slide=this.lean=this.sprint=0
     this.group.rotation.set(0,0,0)
   }
-  update(p,dt) {
+  update(p,dt,landing=null) {
     const riding=p.gear.board!=='shoes'
+    const trail=trails[p.gear.trail]
+    this.underglow.visible=riding&&!!trail
+    if(this.underglow.visible) this.underglow.material.color.set(trail.color)
     this.phase+=dt*(riding?4.2:13.2+0.21*(p.speed-15))*(p.y>0?0.4:1)
     const wave=Math.sin(this.phase),stride=Math.cos(this.phase)
     const outfit=p.gear.skin==='classic'?p.gear.hero:p.gear.skin
@@ -290,9 +310,22 @@ export class Runner {
     this.wings.visible=p.ruins&&!!p.flight
     if(this.wings.visible) this.wings.scale.y=1+.077*Math.sin(p.time*8)
     this.shadow.visible=!p.overGap
+    this.landing.visible=!!landing
+    if(landing) {
+      this.landing.position.set(landing.lane*LANE,.15+(p.ruins?0:floorAt(landing.z)),p.distance-landing.z)
+      this.landing.material.color.setHex(landing.danger?0xff263f:0x26fff2)
+      this.landing.scale.setScalar(.91+.09*Math.cos(p.time*13))
+    }
+    this.gong.visible=!!p.gong
+    if(p.gong) {
+      const phase=p.time*1.55%1
+      this.gong.position.set(p.x,p.floor+p.y+.075,0)
+      this.gong.scale.setScalar(.48+phase*.66)
+      this.gong.material.opacity=1-phase*.85
+    }
     const turn=clamp((p.lane*LANE-p.x)*0.33,-0.55,0.55)
     this.lean=damp(this.lean,-turn,17,dt)
-    this.group.position.set(p.x,p.y,0)
+    this.group.position.set(p.x,p.floor+p.y,0)
     this.group.rotation.set(0,this.lean*0.6+(riding?wave*0.09:0),this.lean*0.24)
     this.spin.rotation.x=p.flip?-PI*2*(1-p.flip/0.5):riding?clamp(-p.vy*0.021,-0.23,0.18)*j:0
     const rest=riding?1.033+0.021*wave:0.884+0.084*wave*wave
@@ -316,11 +349,11 @@ export class Runner {
       const footZ=riding?side*0.311:pose(-0.294*f+0.28*swing,-side*0.41,-0.797+i*0.26,j,s)
       plant(this.legs[i],hipY-footY,footZ,riding?0:pose(-swing*0.91,-0.45,0.23,j,s),side*(riding?0.034:0.073))
     }
-    this.shadow.position.x=p.x
+    this.shadow.position.set(p.x,p.floor,0)
     this.shadow.scale.setScalar(1/(1+p.y*0.19))
     this.guard.visible=p.grace>0
     if(this.guard.visible) {
-      this.guard.position.set(p.x,p.y+1.02-s*0.41,0)
+      this.guard.position.set(p.x,p.floor+p.y+1.02-s*0.41,0)
       this.guard.scale.set(0.83,1.23-s*0.47,1.03+s*0.28)
       this.guard.material.uniforms.strength.value=Math.min(1,p.grace*4)*(0.7+0.23*Math.cos(p.grace*10))
     }

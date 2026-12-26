@@ -6,10 +6,12 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { Kit, PI, glow, light } from './geometry.js'
 import { uniforms } from './textures.js'
-import { Sky } from './sky.js'
+import { RaceView } from './raceView.js'
+import { Sky, automatic } from './sky.js'
 import { bridgehead, river } from './bridge.js'
 import { customsHouse, yellowCrane, galaxy, gate, train } from './landmarks.js'
 import { LANE, SECTION, mod, sectionAt } from './route.js'
+import { supplyGates, boardwalk } from './models.js'
 import { Runner } from './runner.js'
 import { StreetShow } from './bazaar.js'
 import { restStart, eventStart, eventFor, events } from './events.js'
@@ -18,7 +20,7 @@ import { eventLights, finishLine, setAccent } from './zones.js'
 
 import { RuinsScenery } from './ruinsScenery.js'
 import { Scenery } from './scenes.js'
-import { speedRatio } from './run.js'
+import { speedRatio, projectedLanding } from './run.js'
 import { displaySettings, sceneExposure, sceneBloom } from './display.js'
 const placements=[-11.7,0,14.9,11.9]
 const depths=[110,98,116,109]
@@ -39,6 +41,7 @@ export class World {
     this.createLighting()
     this.sky=new Sky(this.scene)
     this.runner=new Runner(this.scene)
+    this.race=new RaceView(this.scene)
     this.city=new T.Group()
     this.scene.add(this.city)
     this.show=new StreetShow(this.city)
@@ -72,7 +75,10 @@ export class World {
     this.lights=Object.fromEntries(Object.keys(events).map(id=>[id,eventLights(id)]))
     this.finish=finishLine()
     this.city.add(...Object.values(this.lights))
-    this.scene.add(this.finish)
+    this.deck=boardwalk()
+    this.city.add(this.deck)
+    this.supply=supplyGates()
+    this.scene.add(this.finish,this.supply)
     this.time=0
     this.hitStop=0
     this.quality='high'
@@ -151,11 +157,11 @@ export class World {
     this.scene.environmentIntensity=environment
   }
   weather(id) {
-    this.sky.set(id)
-    uniforms.uMode.value=id
+    this.weatherMode=id
+    this.sky.set(id===automatic?2:id)
   }
   updateStreet(distance,menu,player) {
-    this.scenery.update(distance,menu,player.route,this.time)
+    this.scenery.update(distance,menu,player.route,this.time,player.lap&&distance>=player.finish-SECTION)
     const section=Math.floor(distance/SECTION)
     const offset=distance-section*SECTION
     if(section!==this.lastSection) {
@@ -207,6 +213,10 @@ export class World {
     const distance=menu?mod(this.time*6.3+14,SECTION):player.distance
     this.finish.visible=!menu&&player.lap&&distance>player.finish-132
     this.finish.position.z=distance-player.finish
+    this.supply.visible=!menu&&!!player.gate
+    if(this.supply.visible) this.supply.position.z=distance-player.gate
+    this.deck.visible=!menu&&distance>96&&distance<317
+    this.deck.position.z=distance
     this.city.visible=!player.ruins
     this.sky.back.visible=!player.ruins
     const area=menu&&!player.ruins?1:player.area
@@ -226,8 +236,10 @@ export class World {
         this.ruins.root.visible=false
         this.sky.set(this.sky.mode)
       }
+      if(this.weatherMode===automatic) this.sky.cycle(menu?0:distance)
       this.show.update(player,this.time,menu)
       this.sky.update(this.time,menu?null:player.zone,!menu&&player.street==='steam',dt,area,next,blend)
+      uniforms.uWeather.value.set(this.sky.night,this.sky.morning)
       this.updateStreet(distance,menu,player)
     }
     // Let the probe follow the blended sky, keeping highlight contrast
@@ -235,7 +247,8 @@ export class World {
     const fog=this.scene.fog.color
     const ambient=.2126*fog.r+.7152*fog.g+.0722*fog.b
     this.scene.environmentIntensity=this.environment*(1.08-.22*ambient)
-    this.runner.update(player,renderDt)
+    this.race.update(player,menu)
+    this.runner.update(player,renderDt,menu?null:projectedLanding(player,items))
     const cam=this.camera, t=this.time, aspect=cam.aspect
     const portrait=aspect<0.93
     if(menu) {
@@ -259,7 +272,7 @@ export class World {
       this.shake=Math.max(0,this.shake-renderDt*3.45)
       this.roll=damp(this.roll,turn*0.029,13,renderDt)
       this.look=damp(this.look,player.x,14,renderDt)
-      this.lift=damp(this.lift,(player.giant?.53:0)+player.y*(player.flight?0.77:0.45)-player.land*0.2-(player.mini?0.63:0),12,renderDt)
+      this.lift=damp(this.lift,player.floor+(player.giant?.53:0)+player.y*(player.flight?0.77:0.45)-player.land*0.2-(player.mini?0.63:0),12,renderDt)
       cam.fov=58+Math.max(0,1-aspect)*16+this.fovBoost
       const bump=this.shake*this.shake
       const z=6.1+Math.max(0,0.87-aspect)*5.6
@@ -286,8 +299,8 @@ export class World {
     const elapsed=performance.now()-this.renderSampleStart
     if(elapsed>=1000) {
       stats.fps=stats.frames*1000/elapsed
-      if(globalThis.location?.search.includes('diagnostic')) {
-        document.documentElement.dataset.renderStats=JSON.stringify({...stats,elapsed:Math.round(elapsed)})
+      if(player.meter) {
+        document.documentElement.dataset.renderStats=JSON.stringify({...stats,elapsed:Math.round(elapsed),gameplay:player.meter.summary()})
       }
       stats.frames=0
       this.renderSampleStart=performance.now()

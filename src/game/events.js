@@ -1,5 +1,6 @@
 import { SECTION, TILE, mod } from './route.js'
-import { meals, toys } from './market.js'
+import { pattern, waveAt } from './patterns.js'
+import { meals, toys, refill } from './market.js'
 
 export const lengths={low:0.18,bikes:0.66,barrier:0.45,taxi:2.04,bus:3.55}
 export const levels={
@@ -9,7 +10,7 @@ export const levels={
 }
 export const modes={endless:'无尽模式',timed:'限时挑战',tour:'地标巡礼'}
 export const events={
-  rain:{name:'通币雨',hint:'三道铺币 · 试试冲刺'},
+  rain:{name:'通币雨',hint:'追红灯笼 · 跳跃变道'},
   carnival:{name:'障碍狂欢',hint:'密集障碍 · 积分翻倍'},
   narrow:{name:'极限窄道',hint:'双车封路 · 跟币变道'}
 }
@@ -21,7 +22,10 @@ const weights=[
   {barrier:6,bikes:3,low:1},
   {barrier:4,bikes:3,low:3,taxi:2,bus:2},
   {barrier:2,bikes:2,low:4,taxi:3,bus:5},
-  {barrier:1,bikes:2,low:5,taxi:3,bus:7}
+  {barrier:1,bikes:2,low:5,taxi:3,bus:7},
+  {bikes:3,low:5,taxi:6,bus:7},
+  {barrier:2,low:4,taxi:7,bus:9},
+  {bikes:1,low:3,taxi:9,bus:12}
 ]
 
 export function seeded(seed) {
@@ -61,21 +65,24 @@ function obstacle(kind,lane,position) {
 
 function trail(objects,lane,position,power) {
   for(let offset=15;offset>=0;offset-=3) {
-    objects.push(pickup(lane,position-offset,offset===6?power:'coin'))
+    objects.push({...pickup(lane,position-offset,offset===6?power:'coin'),marker:offset===0})
   }
 }
 
-export function row(index,position,previous,rand,level='normal',event=null,risk=false) {
-  const stage=position<80?0:Math.min(3,1+Number(position>=420)+Number(position>=1200)+Object.keys(levels).indexOf(level))
+export function row(index,position,previous,rand,level='normal',event=null,risk=false,beat=null) {
+  const {pressure}=waveAt(Math.floor(position/SECTION))
+  const stage=pressure?3+pressure:position<80?0:Math.min(3,1+Number(position>=420)+Number(position>=1200)+Object.keys(levels).indexOf(level))
   const change=lanes.filter(lane=>Math.abs(lane-previous)===1)
   const narrow=event==='narrow', carnival=event==='carnival'
-  const safe=risk||narrow||index===0||rand()<0.62+0.1*stage?pick(change,rand):previous
+  const safe=beat?(previous===0?-beat.rail:0):
+    risk||narrow||index===0||rand()<0.62+0.1*stage?pick(change,rand):previous
   const rest=lanes.filter(lane=>lane!==safe)
   if(rand()<0.5) rest.reverse()
   const objects=[]
-  const count=risk||narrow||carnival||rand()<[0,0.5,0.74,0.9][stage]?2:1
+  if(beat&&rest[0]!==beat.lane) rest.reverse()
+  const count=pressure||risk||narrow||carnival||rand()<[0,0.5,0.74,0.9][stage]?2:1
   for(const lane of rest.slice(0,count)) {
-    let kind=narrow?'bus':weightedKind(stage,rand)
+    let kind=beat&&lane===beat.lane?beat.kind:narrow?'bus':weightedKind(stage,rand)
     if(!narrow&&kind===objects[0]?.kind) kind=kind==='low'?'bikes':'low'
     objects.push(obstacle(kind,lane,position))
   }
@@ -89,7 +96,10 @@ export function generateSection(start,previous,seed,level,risk) {
   const section=start/SECTION, event=eventFor(seed,section)
   const rand=seeded(seed^Math.imul(section+1,0x85ebca6b))
   const objects=[]
-  const density=levels[level].density*(risk?1.2:1)
+  const {pressure}=waveAt(section)
+  const density=levels[level].density*(risk?1.2:1)*(1+.07*pressure)
+  const script=event?null:pattern('wuhan',section,seed)
+  const rail=previous||((seed+section)%2?1:-1)
   // Rotate toys independently of the obstacle RNG. Preserve every marker
   // at the end of a coin trail and keep the rest tunnel clear.
   const toy=toys[(section+Math.floor(section/4))%toys.length]
@@ -113,7 +123,8 @@ export function generateSection(start,previous,seed,level,risk) {
     if(event&&position>86&&position<114) position=114
     const special=position>=eventStart?event:null
     if(special==='rain') break
-    const result=row(index++,start+position,previous,rand,level,special,risk)
+    const beat=script?.kinds[index]?{rail,lane:script.stagger&&previous===0?0:rail,kind:script.kinds[index]}:null
+    const result=row(index++,start+position,previous,rand,level,special,risk,beat)
     if(!placed&&position>=65) {
       const slot=result.objects.find(item=>item.pickup&&item.z===start+position-6)
       if(slot.kind==='coin') {
@@ -144,12 +155,41 @@ export function generateSection(start,previous,seed,level,risk) {
         !placed&&lane===previous&&offset===132?toy:'coin'))
     }
   }
+  if(section===1) {
+    const first=objects.find(o=>o.marker)
+    for(const [z,y] of [[230,2.5],[233,3.15],[236,3.32],[239,2.8]])
+      objects.push({...pickup(first.lane,z),y,sky:true,prize:true,value:2})
+  }
+  // A third serving backs up a missed half of the pair. It stays on
+  // the second food lane, before the next change of direction.
+  const [a,b]=meals[section%4]
+  const second=objects.find(item=>item.kind===b)
+  objects.push({...pickup(second.lane,second.z+13,a),spare:[a,b],section})
+  if(event==='rain') {
+    const side=(seed+section)%2?1:-1
+    for(const [lane,z,y] of [[side,106,1.35],[0,125,2.95],[-side,145,1.35]]) {
+      objects.push({...pickup(lane,start+z,'lantern'),y,sky:true})
+    }
+  }
+  for(const hazard of objects.filter(o=>!o.pickup)) {
+    if(['bikes','barrier','taxi'].includes(hazard.kind)&&(section+seed+Math.floor(hazard.z))%3!==0) {
+      for(const d of [-4,0,4]) {
+        objects.push({...pickup(hazard.lane,hazard.z+d),y:(hazard.kind==='taxi'?3.32:2.96)-.032*d*d,
+          sky:true,prize:true,value:2})
+      }
+    }
+    if(hazard.kind==='bus'&&objects.some(o=>o.kind==='bus'&&o.z===hazard.z&&o.lane>hazard.lane)) {
+      const lane=objects.find(o=>o.pickup&&o.z===hazard.z).lane
+      objects.push({...pickup(lane,hazard.z+2,'packet'),y:1.6})
+    }
+  }
+  if(pressure) for(const o of objects) if(o.kind==='coin') o.value=2
   // Lead out on the same safe lane, through the last neon beat.
   for(const z of [eventEnd+2,eventEnd+5]) objects.push(pickup(previous,start+z))
   for(let offset=restStart;offset<SECTION;offset+=2) {
     for(const lane of lanes) objects.push(pickup(lane,start+offset))
   }
-  return {objects,safe:previous}
+  return {objects,safe:previous,piece:script?.name}
 }
 
 export function updateZone(player,last,emit) {
@@ -172,6 +212,6 @@ export function updateZone(player,last,emit) {
     player.events++
     player.score+=250
     if(clean) player.badges++
-    emit('reward',`完成${events[event].name} +250 分${clean?' · 徽章 +1':''}`)
+    emit('reward',`完成${events[event].name} +250 分${clean?' · 徽章 +1'+refill(player):''}`)
   }
 }

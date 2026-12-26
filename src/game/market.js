@@ -9,11 +9,26 @@ export const meals=[
   ['plum','duck','冰火两重天','能量全满'],
   ['bowl','soup','藕断丝连','连击 +12']
 ]
+export const mealWindow=6
+export function partnerFor(p) {
+  const remaining=mealWindow-(p.time-p.lastBite)
+  if(!p.lastDish||remaining<0) return null
+  const pairs=meals.filter(([a,b])=>a===p.lastDish||b===p.lastDish)
+  // Noodles have two partners. Lead with the one available in this section.
+  const [a,b]=pairs.find(pair=>pair===meals[p.section%4])??pairs[0]
+  return {dish:dishes[p.lastDish],partner:dishes[p.lastDish===a?b:a],remaining}
+}
 export const toys=['boost','mini','gong','kite']
 export const colors={
   sesame:'#ffdc55',egg:'#fff6a7',duck:'#ff5335',soup:'#fda9b5',
   boost:'#51ffff',mini:'#cba0ff',gong:'#ffac35',kite:'#6cf8ba',meal:'#ffe579',
   wave:'#ffaf40',jackpot:'#ffda56',leafCatch:'#ffb429',surf:'#64dfff'
+}
+
+export function refill(p) {
+  if(p.activeReady) return ''
+  p.activeReady=true
+  return ' · 主动槽已充能'
 }
 
 export function eat(run,kind) {
@@ -39,19 +54,23 @@ export function eat(run,kind) {
     case 'soup': p.soup=7;effect='锁连击 · 远吸 7s';break
   }
   run.emit(kind,dishes[kind]+' · '+effect)
-  const match=p.time-p.lastBite<=6&&meals.find(([a,b])=>
+  const match=p.time-p.lastBite<=mealWindow&&meals.find(([a,b])=>
     (a===p.lastDish&&b===kind)||(b===p.lastDish&&a===kind))
   p.lastBite=p.time
   p.lastDish=match?null:kind
   if(!match) return
   p.meals++
+  p.mealSection=p.section
+  p.paired={name:match[2],until:p.time+1.25}
+  const feast=p.rule==='feast', factor=feast?2:1
   switch(match[1]) {
-    case 'sesame': p.double=Math.max(p.double,5);break
-    case 'egg': p.magnet=Math.max(p.magnet,6);break
-    case 'duck': run.charge(100);break
-    case 'soup': run.bonus(0,12);break
+    case 'sesame': p.double=Math.max(p.double,5*factor);break
+    case 'egg': p.magnet=Math.max(p.magnet,6*factor);break
+    case 'duck': run.charge(100);if(feast) p.score+=100;break
+    case 'soup': run.bonus(0,12*factor);break
   }
-  run.emit('meal',`套餐 · ${match[2]} · ${match[3]}`)
+  const text=feast?(match[1]==='duck'?'满能量 +100 分':match[3].replace(/\d+/,n=>n*2)):match[3]
+  run.emit('meal',`套餐 · ${match[2]} · ${text}`+refill(p))
 }
 
 // These are real, collectible coins. They converge from above the runner,

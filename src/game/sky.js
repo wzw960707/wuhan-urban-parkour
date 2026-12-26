@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { cycleAt } from './display.js'
 import { canvas, Kit, light, random, texture } from './geometry.js'
 
 export const weather = [
@@ -10,6 +11,8 @@ export const weather = [
     sky:[[64,139,200],[139,200,228],[252,201,165],[255,238,179]], cloud:[131,162,204], rim:[255,245,215], buildings:['#e1aea0','#b39ca9','#737f9b','#405475'] }
 ]
 
+export const automatic=3
+export const weatherOptions=[...weather,{name:'昼夜流转',icon:'restart'}]
 const rng = random(798)
 const table = Float32Array.from({ length:65536 }, rng)
 function noise(x, y) {
@@ -203,11 +206,17 @@ export class Sky {
     this.hills={value:null}
     this.mix={value:0}
     this.tint=new T.Color()
+    this.sunset={value:null}
+    this.horizon={value:null}
+    this.fade={value:0}
     this.back.material.onBeforeCompile=shader=>{
+      shader.uniforms.uNextSky=this.sunset
+      shader.uniforms.uNextHills=this.horizon
+      shader.uniforms.uFade=this.fade
       shader.uniforms.uHills=this.hills
       shader.uniforms.uRural=this.mix
-      shader.fragmentShader='uniform sampler2D uHills; uniform float uRural;\n'+shader.fragmentShader.replace(
-        '#include <map_fragment>', 'diffuseColor *= mix(texture2D(map,vMapUv),texture2D(uHills,vMapUv),uRural);')
+      shader.fragmentShader='uniform sampler2D uHills, uNextSky, uNextHills; uniform float uRural, uFade;\n'+shader.fragmentShader.replace(
+        '#include <map_fragment>', 'diffuseColor *= mix(mix(texture2D(map,vMapUv),texture2D(uHills,vMapUv),uRural),mix(texture2D(uNextSky,vMapUv),texture2D(uNextHills,vMapUv),uRural),uFade);')
     }
     this.back.renderOrder = -2
     this.back.position.set(0,53.90625,-150)
@@ -240,16 +249,34 @@ export class Sky {
     }
     this.birds = k.bake()
     scene.add(this.birds)
-    this.set(0)
+    this.set(2)
   }
 
-  set(id) {
-    const p = weather[id]
+  prepare(id) {
     this.maps[id] ??= {
       city:texture(canvas(2560,1200,(...args)=>paintSky(...args,id))),
       hills:texture(canvas(1536,720,(...args)=>paintSky(...args,id,true)))
     }
-    this.back.material.map=this.maps[id].city
+    return this.maps[id]
+  }
+  cycle(distance) {
+    const {id,next,blend}=cycleAt(distance)
+    if(this.mode!==id) this.set(id)
+    if(blend) {
+      const maps=this.prepare(next)
+      this.sunset.value=maps.city
+      this.horizon.value=maps.hills
+    }
+    this.fade.value=blend
+    this.nextMode=next
+  }
+  set(id) {
+    const p=weather[id]
+    this.nextMode=id
+    this.fade.value=0
+    const maps=this.prepare(id)
+    this.sunset.value=this.back.material.map=maps.city
+    this.horizon.value=maps.hills
     this.hills.value=this.maps[id].hills
     this.scene.background = new T.Color(p.fog)
     this.scene.fog.color.set(p.fog)
@@ -267,21 +294,30 @@ export class Sky {
   update(t,zone,mist=false,dt=0,area=0,next=area,f=0) {
     const a=atmospheres[area], b=atmospheres[next], p=weather[this.mode]
     const indoor=mix(a.indoor,b.indoor,f)
+    const target=weather[this.nextMode], fade=this.fade.value
+    const night=this.night=mix(Number(this.mode===1),Number(this.nextMode===1),fade)
+    this.morning=mix(Number(this.mode===2),Number(this.nextMode===2),fade)
+    this.sun.color.set(p.sun).lerp(this.tint.set(target.sun),fade)
+    this.sun.intensity=mix(p.key,target.key,fade)
+    this.hemi.groundColor.set(p.ground).lerp(this.tint.set(target.ground),fade)
     this.mix.value=mix(a.rural,b.rural,f)
     this.back.material.color.lerpColors(a.sky,b.sky,f)
-    this.birds.visible=this.mode!==1&&indoor<.5&&zone!=='rest'
+    this.birds.visible=night<.5&&indoor<.5&&zone!=='rest'
     const fog=this.scene.fog
-    fog.color.lerpColors(a.fog,b.fog,f).lerp(this.tint.set(p.fog),(.32+.28*(this.mode===1))*(1-indoor)*(1-this.mix.value*.74))
+    this.tint.set(p.fog).lerp(this.scene.background.set(target.fog),fade)
+    fog.color.lerpColors(a.fog,b.fog,f).lerp(this.tint,(.32+.28*night)*(1-indoor)*(1-this.mix.value*.74))
     this.scene.background.copy(fog.color)
-    this.fill.color.lerpColors(a.fill,b.fill,f).lerp(this.tint.set(p.fill),.26)
+    this.tint.set(p.fill).lerp(this.fill.color.set(target.fill),fade)
+    this.fill.color.lerpColors(a.fill,b.fill,f).lerp(this.tint,.26)
     this.fill.intensity=1.14+.82*indoor
-    this.hemi.color.set(p.ambient).lerp(this.tint.set(0xfffaff),indoor*.82)
-    this.hemi.intensity=p.intensity+indoor*.84
-    const density=mix(a.density,b.density,f)+(p.density-.0088)*(1-indoor)
+    this.hemi.color.set(p.ambient).lerp(this.tint.set(target.ambient),fade).lerp(this.tint.set(0xfffaff),indoor*.82)
+    this.hemi.intensity=mix(p.intensity,target.intensity,fade)+indoor*.84
+    const density=mix(a.density,b.density,f)+(mix(p.density,target.density,fade)-.0088)*(1-indoor)
     this.mist=T.MathUtils.damp(this.mist??0,mist?1:0,6,dt)
     fog.density=mix(density,.022,this.mist)
     const hue=zone==='rain'?0xffc344:zone==='narrow'?0xac76ff:zone==='carnival'?0xff654a:zone==='rest'?0x43f6ee:null
-    this.rim.color.set(hue??(this.mode===1?0xff91cc:0xffdec6))
+    if(hue) this.rim.color.set(hue)
+    else this.rim.color.set(0xffdec6).lerp(this.tint.set(0xff91cc),night)
     this.rim.intensity=hue?1.16+Math.sin(t*5)*0.15:0.54
     this.birds.position.set((t*1.48+96)%200-100,22.6+Math.sin(t*0.33),-92)
   }

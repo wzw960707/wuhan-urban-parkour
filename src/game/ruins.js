@@ -1,6 +1,8 @@
 // All positions are relative to the chosen starting biome. Keep this module
 // independent of WebGL so the same mechanisms can run in headless tests.
 import { LANE, SECTION, mod } from './route.js'
+import { refill } from './market.js'
+import { pattern, waveAt } from './patterns.js'
 import { levels, seeded } from './events.js'
 
 export const biomes=['藤蔓古林神庙','熔岩黑曜峡谷','极光冰川圣殿','流沙太阳神墓',
@@ -37,7 +39,7 @@ export function ruinObstacle(kind,lane,z,biome,phase=0) {
 
 // A lane marker at every target is always traversable, including when a
 // pendulum is at full extension. Never require a two-lane swipe at a single row.
-export function ruinSection(start,previous,seed,level,risk,biome) {
+export function ruinSection(start,previous,seed,level,risk,biome,complete=false) {
   const section=start/SECTION
   const rand=seeded(seed^Math.imul(section+1,0x632be5ab))
   const objects=[]
@@ -46,7 +48,9 @@ export function ruinSection(start,previous,seed,level,risk,biome) {
     const j=Math.floor(rand()*(i+1))
     ;[deck[i],deck[j]]=[deck[j],deck[i]]
   }
-  const density=levels[level].density*(risk?1.2:1)
+  const {pressure}=waveAt(section)
+  const script=pattern('ruins',section,seed)
+  const density=levels[level].density*(risk?1.2:1)*(1+.07*pressure)
   const gift=pick(['magnet','double'],rand)
   const power=Object.keys(artifacts)[(section+(seed>>>16))%4]
   const intro=!start&&level==='normal'&&!risk
@@ -57,7 +61,9 @@ export function ruinSection(start,previous,seed,level,risk,biome) {
     for(let i=6;i<=18;i+=3) objects.push(treasure('coin',0,i,biome))
   }
   while(z<=ruinsRest-hazards.chasm.length-.1) {
-    const move=risk||index<=1||rand()<.6+density*.13
+    // Each scripted trap occupies the preceding safe lane, so players can
+    // play the three beats in order or follow the adjacent gold trail.
+    const move=pressure||risk||index<=1||script?.kinds[index-1]||rand()<.6+density*.13
     const safe=move?pick(lanes.filter(l=>Math.abs(l-previous)===1),rand):previous
     const others=lanes.filter(l=>l!==safe)
     if(others[0]!==previous&&(others[1]===previous||rand()<.5)) others.reverse()
@@ -67,8 +73,8 @@ export function ruinSection(start,previous,seed,level,risk,biome) {
     // The shard stays one swipe from the previous line, even on the
     // outer lanes. Keep the alternative safe lane clear for non-jumpers.
     if(index===2&&deck[cursor%deck.length]==='chasm') cursor++
-    const first=shard?'chasm':deck[cursor++%deck.length]
-    const pair=(start||index>0)&&(risk||rand()<(level==='normal'?.43:level==='hard'?.76:1))
+    const first=script?.kinds[index-1]??(shard?'chasm':deck[cursor++%deck.length])
+    const pair=(start||index>0)&&(pressure||risk||rand()<(level==='normal'?.43:level==='hard'?.76:1))
     const kinds=[first]
     if(pair&&first!=='hammer') {
       let second=deck[cursor++%deck.length]
@@ -76,12 +82,21 @@ export function ruinSection(start,previous,seed,level,risk,biome) {
       kinds.push(second)
     }
     kinds.forEach((kind,i)=>objects.push(ruinObstacle(kind,others[i],target,biome,rand()*Math.PI*2)))
-    if(shard) objects.push(treasure('fragment',others[0],target-.5,biome,2.96))
+    if(shard) {
+      const special=complete?((seed>>>5)+section)%3:0
+      const prize=treasure(['fragment','stardust','chest'][special],others[0],target-.5,biome,2.96)
+      if(special) {
+        prize.sky=true
+        if(special===2) prize.prize=0
+      }
+      objects.push(prize)
+    }
     for(let offset=15;offset>=0;offset-=3) {
       // Teach two real encounters before granting flight or invincibility.
       const relic=intro?index===2&&offset===12:index===0&&offset===6
       const kind=relic?power:index===2&&offset===6?gift:'coin'
       const item=treasure(kind,safe,target-offset,biome)
+      if(!offset) item.marker=true
       if(kind==='chest') item.prize=Math.floor(rand()*5)
       objects.push(item)
     }
@@ -89,12 +104,13 @@ export function ruinSection(start,previous,seed,level,risk,biome) {
     z+=Math.max(28,(42+rand()*5)/density)
     index++
   }
+  if(pressure) for(const o of objects) if(o.kind==='coin') o.value=2
   // A short, safe run-out gives a clean sight line into the next world.
   for(let i=175;i<SECTION;i+=3) {
     const rune=i===178&&section%2===0
     objects.push(treasure(rune?'rune':'coin',previous,start+i,biome,rune?.04:1))
   }
-  return {safe:previous,objects}
+  return {safe:previous,objects,piece:script?.name}
 }
 
 // Both drawing and collision consume the simulation clock, even during
@@ -127,13 +143,17 @@ export function useRelic(run,item) {
   const {kind,biome,prize}=item
   if(Object.hasOwn(artifacts,kind)&&!p.artifacts.includes(kind)) p.artifacts.push(kind)
   if(kind==='fragment') {
-    const fresh=!p.relics.includes(biome)
+    const fresh=!p.relics.includes(biome), coins=p.rule==='feast'?30:15
     if(fresh) {
       p.relics.push(biome)
-      p.coinValue+=15
+      p.coinValue+=coins
       p.coins=Math.floor(p.coinValue)
     }
-    run.emit(kind,fragments[biome]+' +'+run.bonus(120,4)+' 分'+(fresh?' · 金徽 +15':''))
+    run.emit(kind,fragments[biome]+' +'+run.bonus(120,4)+' 分'+(fresh?' · 金徽 +'+coins:'')+refill(p))
+  } else if(kind==='stardust') {
+    p.coinValue+=45
+    p.coins=Math.floor(p.coinValue)
+    run.emit(kind,'星尘跃迁 · 金徽 +45 · +'+run.bonus(180,5)+' 分')
   } else if(kind==='chest') {
     const rewards=['金徽 +36','连击 +15','护盾 +1','圣光加速 3s','双倍积分 12s']
     if(prize===0) {
@@ -177,7 +197,7 @@ export function ruinsZone(run,last,atFinish) {
     const clean=p.hits===p.eventHits
     p.events++
     if(clean) p.badges++
-    run.emit('reward',clean?'无伤通过 · 徽章 +1':'穿越遗迹')
+    run.emit('reward',clean?'无伤通过 · 徽章 +1'+refill(p):'穿越遗迹')
   }
   if(!atFinish&&offset<mod(last,SECTION)) p.eventHits=p.hits
 }

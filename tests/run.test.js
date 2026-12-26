@@ -195,12 +195,12 @@ test('冲刺币翻倍，高连击加分，撞障减速，取消保留剩余能�
   assert.equal(p.energy,77)
 })
 
-test('极限闪避慢动作恰好 36 个固定步，倍率阶段只触发一次',()=>{
+test('首闪 0.24 秒慢动作在第 29 个固定步结束，倍率阶段只触发一次',()=>{
   const {run,p,events}=isolated()
   run.collision({kind:'low',length:0.18,closest:0.19},-1,0)
-  assert.equal(p.focus,0.3)
-  advance(run,0.3)
-  assert.ok(Math.abs(p.time-0.105)<1e-8)
+  assert.equal(p.focus,0.24)
+  advance(run,29*STEP)
+  assert.ok(Math.abs(p.time-29*STEP*.35)<1e-8)
   assert.equal(p.focus,0)
   for(let index=0;index<25;index++) run.collect({kind:'coin'})
   assert.equal(events.filter(event=>event==='tier').length,3)
@@ -233,7 +233,7 @@ test('同种子复现、每四站 1~2 次事件、过渡无障碍、高难度增
   assert.ok(counts[2]>counts[1]&&counts[1]>counts[0])
 })
 
-test('事件无伤给徽章，碰撞只给分，主动沙漏单局一次',()=>{
+test('事件无伤给徽章，碰撞只给分，无伤补充主动沙漏',()=>{
   for(const hit of [false,true]) {
     const {run,p}=isolated()
     run.input('active');advance(run,1);run.input('active')
@@ -245,6 +245,7 @@ test('事件无伤给徽章，碰撞只给分，主动沙漏单局一次',()=>{
     p.distance=eventEnd-0.01;run.step()
     assert.equal(p.events,1)
     assert.equal(p.badges,hit?0:1)
+    assert.equal(p.activeReady,!hit)
     assert.ok(p.score>=250)
   }
 })

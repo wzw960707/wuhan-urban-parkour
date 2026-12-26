@@ -137,14 +137,26 @@ test('完整模型共用图集，十二站和过渡块切换复用，室内追�
   globalThis.document={createElement:()=>({getContext:()=>ctx})}
   try {
     const {Scenery}=await import('../src/game/scenes.js')
-    const {Props}=await import('../src/game/models.js')
+    const {Props,supplyGates,boardwalk}=await import('../src/game/models.js')
+    const {RaceView}=await import('../src/game/raceView.js')
     const {roads,label,signStats}=await import('../src/game/textures.js')
     const {customsHouse,gate,yellowCrane,galaxy,train}=await import('../src/game/landmarks.js')
     const {bridgehead}=await import('../src/game/bridge.js')
     const {eventLights,finishLine}=await import('../src/game/zones.js')
     const scene=new Scene(), scenery=new Scenery(scene)
     new Props(scene)
-    for(const make of [customsHouse,gate,yellowCrane,galaxy,train,bridgehead,finishLine]) make()
+    for(const make of [customsHouse,gate,yellowCrane,galaxy,train,bridgehead,finishLine,supplyGates,boardwalk]) make()
+    const race=new RaceView(scene)
+    const p=new Run(undefined,{ghost:{distance:60,trace:[[0,0],[16,1]]}}).p
+    p.elapsed=.5
+    race.update(p,false)
+    assert.ok(race.ghost.visible&&race.ink.transparent&&race.arches[1].visible)
+    assert.ok(race.ghost.position.x>0)
+    p.distance=900
+    race.update(p,false)
+    assert.ok(race.arches[0].visible&&!race.arches[1].visible)
+    race.update(p,true)
+    assert.ok(!race.ghost.visible&&!race.arches.some(a=>a.visible))
     for(const id of ['rain','narrow','carnival']) eventLights(id)
     const {capacity,used}=signStats()
     assert.ok(used>48&&capacity-used>=12)
@@ -157,6 +169,7 @@ test('完整模型共用图集，十二站和过渡块切换复用，室内追�
     for(let i=0;i<=12;i++) {
       const d=i*SECTION,id=sectionAt(d,route),index=d/TILE
       scenery.update(d,false,route,21)
+      assert.deepEqual(scenery.accents.filter(a=>a.group.visible).map(a=>a.id),[2,7,11].filter(a=>a===id))
       const first=scenery.blocks.get(index)
       assert.equal(first.userData.type,id)
       assert.equal(scenery.blocks.size,5)
@@ -179,6 +192,7 @@ test('完整模型共用图集，十二站和过渡块切换复用，室内追�
         assert.ok(roof)
       }
       scenery.update(d+restStart,false,route,23)
+      assert.equal(scenery.signs.findIndex(sign=>sign.visible),sectionAt(d+SECTION,route))
       assert.equal(scenery.blocks.get(index+4).userData.type,indoors(id)?13:12)
       assert.equal(scenery.blocks.get(index+5).userData.type,sectionAt(d+SECTION,route))
     }

@@ -4,7 +4,7 @@ import { SECTION } from './route.js'
 import { eventStart, eventEnd, restStart } from './events.js'
 import { canvas, mapped, random, texture } from './geometry.js'
 
-export const uniforms = { uTime:{value:0}, uPace:{value:0}, uMode:{value:0}, uDistance:{value:0}, uAccent:{value:new T.Vector3()} }
+export const uniforms = { uTime:{value:0}, uPace:{value:0}, uWeather:{value:new T.Vector2()}, uDistance:{value:0}, uAccent:{value:new T.Vector3()} }
 // Bake every storefront and vehicle sign into one texture. A gutter on
 // each cell prevents colour bleed when the label is sampled obliquely.
 const signs = new Map()
@@ -154,12 +154,12 @@ function reflection(material, water, id=0, gloss=1, tint='#ffac5d') {
       vLocal=position;`)
     shader.fragmentShader = `
       varying vec3 vRoad; varying vec3 vLocal;
-      uniform vec2 uFinish; uniform vec3 uTint; uniform float uPace; uniform float uMode; uniform float uTime; uniform float uDistance; uniform vec3 uAccent; uniform sampler2D uNoise;
+      uniform vec2 uFinish; uniform vec3 uTint; uniform float uPace; uniform vec2 uWeather; uniform float uTime; uniform float uDistance; uniform vec3 uAccent; uniform sampler2D uNoise;
       float n(vec2 p){return texture2D(uNoise,p).r;}
     `+shader.fragmentShader.replace('#include <fog_fragment>',`
       vec2 p=vLocal.xz;
       float z=max(-vRoad.z,.25);
-      float night=1.-step(.5,abs(uMode-1.));
+      float night=uWeather.x;
       vec3 gold=mix(vec3(1.,.45,.19),vec3(.92,.23,.76),night);
       vec3 blue=mix(vec3(.36,.48,.8),vec3(.19,.31,.75),night);
       float rain=.38*night;
@@ -204,7 +204,7 @@ function reflection(material, water, id=0, gloss=1, tint='#ffac5d') {
         float chase = pow(max(0.,cos(p.y*1.57+uTime*4.)),10.);
         gl_FragColor.rgb += tint*lamps*chase*(.09+.24*uPace)*falloff;
         gl_FragColor.rgb += strip*(.042+(.22+gloss*.87)*edge+.14*gloss);
-        gl_FragColor.rgb += vec3(.095,.087,.065)*step(1.5,uMode);
+        gl_FragColor.rgb += vec3(.095,.087,.065)*uWeather.y;
       `}
       #include <fog_fragment>`)
   }

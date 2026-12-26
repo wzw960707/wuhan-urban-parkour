@@ -1,8 +1,10 @@
+import { weekRule } from './challenge.js'
+import { validTrace, ghostAt } from './rivals.js'
 import { themes, routeFor } from './route.js'
 import { biomes, artifacts, dailySeed, paceModes } from './ruins.js'
 import { dishes } from './market.js'
 import { modes, levels } from './events.js'
-import { catalog, defaultGear, loadout, shopAction } from './shop.js'
+import { catalog, defaultGear, loadout, shopAction, openBox } from './shop.js'
 import { awardMissions, currency } from './missions.js'
 
 const key='wuhan-parkour-v2'
@@ -14,7 +16,7 @@ const recordModes={...modes,...paceModes}
 const choice=(table,value)=>typeof value==='string'&&Object.hasOwn(table,value)
 const validSeed=value=>Number.isInteger(value)&&value>=0&&value<=0xffffffff
 // Keep each window's controls and route stable while another run settles.
-const preferences=['map','game','theme','startArea','ruinsStart','level','risk','mode','quality','muted','bgm','sfx']
+const preferences=['weeklyRule','map','game','theme','startArea','ruinsStart','level','risk','mode','quality','muted','bgm','sfx']
 function boardKey(player) {
   const map=player.map==='ruins'?'ruins-':''
   const mode=player.mode==='endless'?`${player.level}${player.risk?'-risk':''}`:player.mode
@@ -22,18 +24,18 @@ function boardKey(player) {
   // different finish lines and cannot compete against a 2400 m ghost.
   const theme=player.route&&player.map==='wuhan'&&player.route.length<themes.all.stops.length
     ?Object.entries(themes).find(([,t])=>t.stops.length===player.route.length&&t.stops.every(id=>player.route.includes(id)))?.[0]:null
-  return map+mode+(theme?'-'+theme:'')
+  return map+mode+(theme?'-'+theme:'')+(player.rule?'-'+player.rule:'')
 }
 export const revivePrice=profile=>20+amount(profile.day.revives)*10
 export const balance=(profile,player)=>profile.wallet+player.coins-player.spent
 export const nextLevel=profile=>Object.values(levels).find(level=>level.unlock>profile.all.distance)
 
 function defaults() {
-  return {...defaultGear(),wallet:0,badges:0,score:0,distance:0,mode:0,muted:false,bgm:45,sfx:85,
+  return {...defaultGear(),wallet:0,badges:0,weeklyRule:false,score:0,distance:0,mode:3,muted:false,bgm:45,sfx:85,
     game:'endless',theme:'all',startArea:0,level:'normal',risk:false,day:{},week:{},all:{distance:0},streak:0,lastSeen:0,
     map:'wuhan',quality:'high',ruinsStart:0,ruinsBest:0,ruinsDistance:0,ruinsTop:[],ruinsWeekly:[],ruinsWon:false,
-    biomes:[],relics:[],artifacts:[],discovered:[],
-    tutorial:{},top:[],weekly:[],ghosts:{},tourWon:false}
+    biomes:[],relics:[],artifacts:[],discovered:[],stamps:[],ruinsStamps:[],
+    boards:{},tutorial:{},ruinsTutorial:{},top:[],weekly:[],ghosts:{},tourWon:false}
 }
 
 function load(raw) {
@@ -42,9 +44,9 @@ function load(raw) {
   if(!saved||typeof saved!=='object'||Array.isArray(saved)) throw Error('Invalid profile')
   for(const field of ['wallet','badges','score','distance','ruinsBest','ruinsDistance','lastSeen','streak']) profile[field]=amount(saved[field])
   if(profile.lastSeen>8640000000000000) profile.lastSeen=0
-  for(const field of ['muted','risk','tourWon','ruinsWon']) profile[field]=saved[field]===true
+  for(const field of ['muted','risk','tourWon','ruinsWon','weeklyRule']) profile[field]=saved[field]===true
   for(const field of ['bgm','sfx']) if(Number.isFinite(saved[field])) profile[field]=Math.min(100,amount(saved[field]))
-  if([0,1,2].includes(saved.mode)) profile.mode=saved.mode
+  if([0,1,2,3].includes(saved.mode)) profile.mode=saved.mode
   if(['smooth','high','cinema'].includes(saved.quality)) profile.quality=saved.quality
   for(const name of ['day','week','all']) {
     for(const [field,value] of Object.entries(saved[name]??{})) {
@@ -57,7 +59,7 @@ function load(raw) {
   if(saved.map==='ruins') profile.map='ruins'
   if(Number.isInteger(saved.ruinsStart)&&biomes[saved.ruinsStart]) profile.ruinsStart=saved.ruinsStart
   const ids=biomes.map((_,i)=>i)
-  for(const [key,valid] of Object.entries({biomes:ids,relics:ids,artifacts:Object.keys(artifacts),discovered:Object.keys(dishes)})) {
+  for(const [key,valid] of Object.entries({stamps:themes.all.stops,ruinsStamps:ids,biomes:ids,relics:ids,artifacts:Object.keys(artifacts),discovered:Object.keys(dishes)})) {
     if(Array.isArray(saved[key])) profile[key]=valid.filter(id=>saved[key].includes(id))
   }
   if(typeof saved.theme==='string'&&Object.hasOwn(themes,saved.theme)) profile.theme=saved.theme
@@ -71,17 +73,22 @@ function load(raw) {
   }
   for(const name of ['top','weekly','ruinsTop','ruinsWeekly']) {
     const ruins=name.startsWith('ruins')
-    if(Array.isArray(saved[name])) profile[name]=saved[name].filter(entry=>entry&&
+    const clean=entries=>Array.isArray(entries)?entries.filter(entry=>entry&&
       choice(ruins?recordModes:modes,entry.mode)&&choice(levels,entry.level)&&
       amount(entry.score)===entry.score&&amount(entry.distance)===entry.distance&&
       (entry.map==null||entry.map===(ruins?'ruins':'wuhan'))).slice(0,10)
-      .map(entry=>({...entry,seed:validSeed(entry.seed)?entry.seed:0,risk:entry.risk===true}))
+      .map(entry=>({...entry,seed:validSeed(entry.seed)?entry.seed:0,risk:entry.risk===true})):[]
+    profile[name]=clean(saved[name])
+    for(const mode of Object.keys(ruins?recordModes:modes)) {
+      const id=name+'-'+mode
+      profile.boards[id]=clean(saved.boards?.[id]??profile[name]).filter(entry=>entry.mode===mode)
+    }
   }
   for(const action of ['turn','jump','slide']) profile.tutorial[action]=saved.tutorial?.[action]===true
+  for(const kind of ['spikes','hammer','chasm']) profile.ruinsTutorial[kind]=saved.ruinsTutorial?.[kind]===true
   profile.tutorial.started=!!(saved.tutorial?.started===true||profile.distance||profile.score||profile.top.length)
   for(const [id,ghost] of Object.entries(saved.ghosts??{})) {
-    if(!Object.hasOwn(Object.prototype,id)&&Array.isArray(ghost?.trace)&&ghost.trace.length<=3601&&
-      ghost.trace.every((d,i)=>amount(d)===d&&(!i||d>=ghost.trace[i-1]))&&amount(ghost.distance)===ghost.distance) profile.ghosts[id]=ghost
+    if(!Object.hasOwn(Object.prototype,id)&&validTrace(ghost?.trace)&&amount(ghost.distance)===ghost.distance) profile.ghosts[id]=ghost
   }
   return profile
 }
@@ -89,10 +96,10 @@ function load(raw) {
 export function ghostHint(profile,player) {
   const ghost=profile.ghosts[boardKey(player)]
   if(!ghost||player.mode==='daily'&&ghost.seed!==player.seed) return ''
-  const second=Math.floor(player.elapsed), trace=ghost.trace
+  const split=ghostAt(ghost,player.elapsed)
   if(Math.floor(player.distance)>ghost.distance) return '超越最远纪录！'
-  if(second+1>=trace.length) return Math.floor(player.distance)===ghost.distance?'追平最远纪录！':`距纪录 ${Math.ceil(ghost.distance-player.distance)}m`
-  const delta=Math.round(player.distance-trace[second]-(trace[second+1]-trace[second])*(player.elapsed-second))
+  if(!split) return Math.floor(player.distance)===ghost.distance?'追平最远纪录！':`距纪录 ${Math.ceil(ghost.distance-player.distance)}m`
+  const delta=Math.round(player.distance-split.z)
   return `最佳影子 ${delta>=0?'+':''}${delta}m`
 }
 
@@ -149,6 +156,7 @@ export class Meta {
       profile.week={id:monday}
       profile.weekly=[]
       profile.ruinsWeekly=[]
+      for(const id in profile.boards) if(/weekly-/i.test(id)) profile.boards[id]=[]
     }
     if(profile.day.id!==today) {
       profile.streak=profile.day.id===today-1?profile.streak%7+1:1
@@ -172,6 +180,12 @@ export class Meta {
     this.data.lastSeen=Math.max(this.data.lastSeen,date.getTime())
     this.save()
   }
+  box(account) {
+    this.sync()
+    const id=openBox(this.data,account)
+    if(id) this.save()
+    return id
+  }
   shop(action,id) {
     this.sync()
     if(!shopAction(this.data,action,id)) return false
@@ -194,6 +208,23 @@ export class Meta {
     } else return
     this.save()
   }
+  challenge(options,date=new Date()) {
+    this.refresh(date)
+    const p=this.data
+    // Shared routes can always be tried. Ineligible challenges never spend
+    // today's entry, lift progression gates or pay out official results.
+    const practice=!!options.practice||options.mode==='timed'||options.mode==='endless'&&levels[options.level].unlock>p.all.distance||
+      options.mode==='daily'&&options.seed!==dailySeed(p.day.id)||
+      !!options.rule&&options.rule!==weekRule(p.week.id)||
+      options.map==='ruins'&&!!options.complete!==(p.relics.length===8)
+    return this.race({...options,practice,gear:loadout(p),weekend:this.weekend})
+  }
+  race(options) {
+    const route=options.map==='ruins'?null:routeFor(options.theme,options.startArea)
+    const ghost=this.data.ghosts[boardKey({...options,route})]
+    if(ghost&&(options.mode!=='daily'||ghost.seed===options.seed)) options.ghost=ghost
+    return options
+  }
   begin(date=new Date(),seed) {
     this.refresh(date)
     const profile=this.data
@@ -206,19 +237,25 @@ export class Meta {
     if(tutorial) profile.tutorial.started=true
     if(tutorial||profile.game==='timed') this.save()
     this.notices=[]
-    return {map:profile.map,ruinsStart:profile.ruinsStart,mode:profile.game,theme:profile.theme,startArea:profile.startArea,level:profile.level,risk:profile.risk,gear:loadout(profile),weekend:this.weekend,seed,tutorial}
+    return this.race({map:profile.map,ruinsStart:profile.ruinsStart,mode:profile.game,theme:profile.theme,startArea:profile.startArea,level:profile.level,risk:profile.risk,gear:loadout(profile),weekend:this.weekend,seed,tutorial,complete:profile.relics.length===8,rule:profile.weeklyRule?weekRule(profile.week.id):null})
+  }
+  replay(p,date=new Date()) {
+    return this.challenge({map:p.map,mode:p.mode,level:p.level,risk:p.risk,seed:p.seed,theme:p.theme,
+      ruinsStart:p.route[0],startArea:p.route[0],practice:p.practice,complete:p.complete,rule:p.rule},date)
   }
   learn(action) {
     if(action==='drop') action='slide'
-    if(!['turn','jump','slide'].includes(action)||this.data.tutorial[action]) return
+    const ruins=['chasm','hammer','spikes'].includes(action)
+    const key=ruins?'ruinsTutorial':'tutorial'
+    if(!ruins&&!['turn','jump','slide'].includes(action)||this.data[key][action]) return
     this.sync()
-    this.data.tutorial[action]=true
+    this.data[key][action]=true
     this.save()
   }
   revive(run,date=new Date()) {
     this.refresh(date)
     const profile=this.data, cost=revivePrice(profile)
-    if(balance(profile,run.p)<cost||!run.revive()) return false
+    if(run.p.practice||balance(profile,run.p)<cost||!run.revive()) return false
     run.p.spent=Math.max(0,cost-profile.wallet)
     profile.wallet=Math.max(0,profile.wallet-cost)
     profile.day.revives++
@@ -229,6 +266,7 @@ export class Meta {
     if(player.settled) return player.settled
     this.refresh(date)
     const profile=this.data, feedback=[], old=profile.wallet
+    if(player.practice) return player.settled={best:false,feedback:['同种子练习 · 不入榜、不结算奖励'],income:0}
     const score=Math.floor(player.score), distance=Math.floor(player.distance)
     if(!distance&&!score&&!player.coins&&!player.finished) {
       return player.settled={best:false,feedback:['未起跑 · 本局不计入成绩'],income:0}
@@ -252,6 +290,10 @@ export class Meta {
       const found=key==='discovered'?Object.keys(dishes).filter(id=>player.breakfast[id]):player[key]
       for(const id of found) if(!profile[key].includes(id)) profile[key].push(id)
     }
+    const stamps=ruins?profile.ruinsStamps:profile.stamps
+    const count=stamps.length
+    for(const id of player.stamps) if(!stamps.includes(id)) stamps.push(id)
+    if(stamps.length>count) feedback.push('无伤印记 +'+(stamps.length-count))
     awardMissions(profile,player,feedback)
     profile[high]=Math.max(profile[high],score)
     profile[far]=Math.max(profile[far],distance)
@@ -267,7 +309,8 @@ export class Meta {
       feedback.push('今日奇境新高 '+score)
     }
     const entry={map,score,distance,mode,level,risk,seed,coins:player.coins,day:profile.day.id}
-    for(const list of ruins?[profile.ruinsTop,profile.ruinsWeekly]:[profile.top,profile.weekly]) {
+    const names=ruins?['ruinsTop','ruinsWeekly']:['top','weekly']
+    for(const name of names) for(const list of [profile[name],profile.boards[name+'-'+mode]??=[]]) {
       list.push(entry)
       list.sort((first,second)=>second.score-first.score||second.distance-first.distance)
       list.splice(10)

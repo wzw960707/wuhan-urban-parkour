@@ -112,7 +112,7 @@ test('同一障碍只奖励一次闪避，+8% 封顶提示，免伤或破障期�
   assert.equal(p.energy,96)
   assert.equal(p.streak,3)
   assert.equal(p.dodges,1)
-  assert.equal(p.focus,0.3)
+  assert.equal(p.focus,0.24)
   run.collision(dodge(),-5,0);run.collision(dodge(),-5,0)
   assert.equal(p.energy,100)
   assert.equal(events.filter(e=>e==='ready').length,1)

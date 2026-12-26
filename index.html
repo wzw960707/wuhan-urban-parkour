@@ -35,6 +35,7 @@
           <div id="loadout"></div>
         </div>
       </div>
+      <button id="weekly-rule" class="chip"></button>
       <div id="keys">
         <span><kbd>←</kbd><kbd>→</kbd>变道</span>
         <span><kbd>↑</kbd>跳跃 / 二段跳</span>
@@ -55,12 +56,23 @@
         <div><span data-icon="pin"></span><strong id="area"></strong></div>
         <div id="progress"><i></i></div>
       </div>
-      <div id="feedback" aria-live="polite">
-        <div id="announce"></div><div id="bonus"></div><div id="chain-pop"></div>
+      <div id="readouts">
+        <div id="goals">
+          <div id="objective"></div><div id="status"></div>
+          <div id="buffs" aria-label="增益倒计时"></div>
+          <div id="signals">
+            <span id="wind" hidden></span><span id="beat" hidden></span>
+            <span id="chase" hidden><b></b><i></i></span>
+          </div>
+        </div>
+        <div id="feedback" aria-live="polite">
+          <div id="pair" hidden><span></span><i></i></div>
+          <div id="announce"></div><div id="bonus"></div><div id="chain-pop"></div>
+        </div>
       </div>
-      <div id="goals"><div id="objective"></div><div id="status"></div></div>
       <div id="tutorial"></div>
       <div id="race-info"></div>
+      <div id="gong" hidden>↓ 鸣锣</div>
       <button id="active"><kbd>F</kbd><span></span></button>
       <div id="speed"><strong>0</strong> km/h</div>
       <button id="dash" aria-label="热干面冲刺或取消">

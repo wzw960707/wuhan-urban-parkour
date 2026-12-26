@@ -83,6 +83,20 @@ test('过早模型各不超过三个绘制批次，3D 浮标跟随车头，模�
     assert.equal(props.cue.visible,false)
     assert.equal(props.used.get(other),model)
     assert.equal(props.coins.length,3)
+    other.spare=['doupi','egg']
+    other.kind='egg'
+    props.update([other],3,3)
+    assert.equal(props.used.get(other).userData.key,'egg')
+    assert.equal(model.parent,null)
+    const skins=new Set()
+    for(let district=0;district<12;district++) {
+      const bus={...item,district}
+      props.update([bus],0,0)
+      const coach=props.used.get(bus)
+      assert.ok(coach.children.length>0&&coach.children.length<=3)
+      skins.add(coach.userData.key)
+    }
+    assert.deepEqual(skins,new Set(['tourBus','freight','service','shuttle']))
   } finally {
     delete globalThis.document
     delete globalThis.innerHeight

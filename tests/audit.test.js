@@ -1,3 +1,4 @@
+import { rotation } from '../src/game/missions.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Meta, ghostHint } from '../src/game/meta.js'
@@ -166,6 +167,13 @@ test('奇境道具和吸附任务使用金徽，双图收集线索有可选起�
   const p=new Meta(storage({map:'ruins'}),date()).data
   assert.doesNotMatch(shopPanel(p,'power'),/三鲜豆皮|通币/)
   assert.match(shopPanel(p,'power'),/开局护盾 1 层/)
+  // Select a real rotation containing the two tasks under test.
+  const ids=Array.from({length:366},(_,i)=>p.day.id+i)
+  p.day.id=ids.find(id=>{
+    const [first,second]=rotation('day',id)
+    return first.key==='picked'&&second.key==='magnetCoins'
+  })
+  assert.ok(p.day.id)
   assert.match(taskPanel(p,'day'),/吸附金徽/)
   assert.match(collectionHint(p),/奇境无尽/)
   p.map='wuhan'

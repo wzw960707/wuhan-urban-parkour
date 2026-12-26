@@ -1,5 +1,6 @@
 import { Kit, light, PI, glow } from './geometry.js'
 import { label } from './textures.js'
+import { areas } from './route.js'
 import { eventEnd, eventStart, events } from './events.js'
 
 export const accents={rain:0xffc344,carnival:0xff5448,narrow:0xbc82ff,rest:0x43f6ee}
@@ -39,6 +40,20 @@ export function eventLights(id) {
   const group=k.bake()
   group.visible=false
   return group
+}
+
+const tips=['雾中认橙灯','侧风来袭','腾空接叶','踩拍加分','踩拍加分','雾中认橙灯',
+  '腾空接叶','滑铲回能','腾空接叶','侧风来袭','滑铲回能','踩拍加分']
+export function routeSigns() {
+  return areas.map((name,i)=>{
+    const k=new Kit()
+    const text=name.split(' · ')[0].replace(/^武汉(?=长江)/,'')+' · '+tips[i]
+    k.panel(0,6.47,0,8.1,1.12,label(text,'#082844','#a9fff0'))
+    for(const s of [-1,1]) k.box(s*3.75,7.18,0,.07,1.02,.11,0x6cdef4,light)
+    const sign=k.bake()
+    sign.visible=false
+    return sign
+  })
 }
 
 export function underpass(k,station=false) {

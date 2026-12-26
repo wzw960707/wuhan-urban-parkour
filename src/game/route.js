@@ -1,6 +1,15 @@
 export const TILE = 40
 export const SECTION = 5 * TILE
 export const LANE = 2.65
+
+// The second station has one raised, three-lane boardwalk. Player height
+// stays relative to the running surface, airborne velocity is world-space.
+export const deck=[202,219,287,306]
+export const deckHeight=1.65
+export function floorAt(z) {
+  const [a,b,c,d]=deck
+  return deckHeight*Math.max(0,Math.min(1,(z-a)/(b-a),(d-z)/(d-c)))
+}
 export const areas = [
   '江汉路 · 江汉关','武汉长江大桥','黄鹤楼 · 蛇山古道','光谷广场',
   '武汉地铁','武汉火车站','黄鹤楼室内','东湖绿道',

@@ -1,14 +1,14 @@
 import { Group } from 'three'
 import { Kit, PI } from './geometry.js'
 import { roads } from './textures.js'
-import { street, hill, modern } from './landmarks.js'
+import { street, hill, modern, vignette } from './landmarks.js'
 import { bridgeTile } from './bridge.js'
 import { metro, terminal, palace, platformTrain, lanterns } from './interiors.js'
 import { lake, lakeside, meadow, pasture } from './parks.js'
 import { zoo, zooShow } from './zoo.js'
 import { canyon, gondola } from './canyon.js'
 import { fairground, carnival } from './rides.js'
-import { underpass } from './zones.js'
+import { underpass, routeSigns } from './zones.js'
 import { areas, SECTION, TILE, sectionAt, indoors, mod } from './route.js'
 
 const builders=[street,bridgeTile,hill,modern,metro,terminal,palace,lake,zoo,meadow,canyon,fairground]
@@ -30,6 +30,9 @@ export class Scenery {
   constructor(scene) {
     this.scene=scene
     this.templates=variants.map((count,id)=>Array.from({length:count},(_,v)=>tile(id,v)))
+    this.signs=routeSigns()
+    this.accents=[2,7,11].map(vignette)
+    scene.add(...this.signs,...this.accents.map(a=>a.group))
     this.blocks=new Map()
     this.pool=new Map()
     this.shows=shows.map((setup,i)=>{
@@ -39,7 +42,7 @@ export class Scenery {
       return {group,animate}
     })
   }
-  update(distance,menu,route,t) {
+  update(distance,menu,route,t,finalStretch=false) {
     const first=Math.floor(distance/TILE)-1
     const step=SECTION/TILE
     for(const [index,block] of this.blocks) {
@@ -71,6 +74,14 @@ export class Scenery {
     const here=menu?1:sectionAt(distance,route)
     const next=menu?-1:sectionAt(distance+SECTION,route)
     const offset=mod(distance,SECTION)
+    for(const [id,sign] of this.signs.entries()) {
+      sign.visible=!finalStretch&&id===next&&offset>=82&&offset<174
+      if(sign.visible) sign.position.z=offset-170
+    }
+    for(const {group,move,id} of this.accents) {
+      group.visible=here===id&&offset<160
+      if(group.visible) move(t,offset)
+    }
     for(let i=0;i<this.shows.length;i++) {
       const d=here===i+4?offset:next===i+4?offset-SECTION:-Infinity
       const {group,animate}=this.shows[i]

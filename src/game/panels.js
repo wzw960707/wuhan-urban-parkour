@@ -1,9 +1,11 @@
 import { biomes, fragments, artifacts, ruinsRoute, paceModes, dailySeed, dailyStart } from './ruins.js'
+import { rules, weekRule } from './challenge.js'
+import { targets } from './rivals.js'
 import { dishes, meals } from './market.js'
 import { themes, routeFor, areas, SECTION } from './route.js'
-import { catalog, groups, priceFor } from './shop.js'
+import { catalog, groups, priceFor, trails, boxPrice } from './shop.js'
 import { levels, modes } from './events.js'
-import { missions, progress, currency, taskTitle } from './missions.js'
+import { missionsFor, progress, currency, taskTitle } from './missions.js'
 import { dailyGifts, dailyClearReward, nextLevel } from './meta.js'
 
 export const integer=value=>Math.floor(value).toLocaleString('zh-CN')
@@ -19,6 +21,12 @@ const tabs=(action,options,selected)=>`<div class="tabs">${Object.entries(option
 
 export function shopPanel(profile,category) {
   let html=tabs('category',groups,category)
+  if(category==='trail') {
+    const left=Object.keys(trails).filter(id=>!profile.ranks[id]).length
+    html+=`<div class="blind-box"><b>限定盲盒 · ${left?'随机抽取未拥有款，剩 '+left+' 款':'全套已集齐'}</b>`+
+      (left?`<div class="tabs">${chip('box','badges',boxPrice.badges+' 徽章',false,profile.badges<boxPrice.badges)}
+      ${chip('box','wallet',boxPrice.wallet+' '+currency(profile),false,profile.wallet<boxPrice.wallet)}</div>`:'')+'</div>'
+  }
   for(const [id,item] of Object.entries(catalog)) {
     if(item.group!==category) continue
     const rank=profile.ranks[id], equipped=profile.equipped[category]===id
@@ -31,7 +39,8 @@ export function shopPanel(profile,category) {
     else if(category==='power') buttons='已满级'
     const info=level=>item.info(level,profile.map==='ruins')
     const preview=rank&&rank<item.max?`<br>下级 · ${info(rank+1)}`:''
-    html+=row(`${item.name}${rank&&item.max>1?' Lv.'+rank:''}`,info(rank||1)+preview+(rank<item.max&&gap>0?`<br><em>还差 ${gap} ${unit}</em>`:''),buttons,id)
+    const tint=trails[id]?`<i class="trail-sample" style="--a:${trails[id].color};--b:${trails[id].accent}"></i>`:''
+    html+=row(`${tint}${item.name}${rank&&item.max>1?' Lv.'+rank:''}`,info(rank||1)+preview+(rank<item.max&&gap>0?`<br><em>还差 ${gap} ${unit}</em>`:''),buttons,id)
   }
   return html+'<p class="recap">解锁后自动装备 · 道具升级永久生效</p>'
 }
@@ -71,7 +80,7 @@ export function nextRunPanel(profile,p) {
   else if(nextLevel(profile)) hint=mileage(profile)
   else if(p.ruins?profile.relics.length<8||profile.artifacts.length<4:profile.discovered.length<7) hint=collectionHint(profile)
   else {
-    const task=missions.find(t=>!t.collection&&progress(profile,t)<t.target)
+    const task=missionsFor(profile).find(t=>(!t.map||t.map===p.map)&&!t.collection&&progress(profile,t)<t.target)
     if(task) {
       const left=task.target-progress(profile,task)
       hint=`${taskTitle(task,p)} · ${task.best?'单局达到 '+task.target:'还差 '+left} · +${task.reward} ${currency(p)}`
@@ -85,13 +94,16 @@ export function atlas(p,open=false) {
     `<span class="${seen.includes(id)?'found':''}">${seen.includes(id)?'✓':'◇'} ${name}</span>`).join('')}</div>`
   return `<details class="atlas" ${open?'open':''}><summary>${discovery(p)}<small>江城美食 ${p.discovered.length}/7　·　遗物图鉴 ${p.artifacts.length}/4</small></summary>`+
     `<p class="atlas-tip">${collectionHint(p)}</p>`+
+    badges('江城无伤印记',[...areas.entries()],p.stamps)+badges('奇境无伤印记',[...biomes.entries()],p.ruinsStamps)+
     badges('生态图鉴',[...biomes.entries()],p.biomes)+badges('遗迹图鉴',[...fragments.entries()],p.relics)+
     badges('奇境遗物',Object.entries(artifacts),p.artifacts)+badges('江城美食',Object.entries(dishes),p.discovered)+
     '<p class="recap">每区跑满 40 m 点亮生态图鉴。第 2 排断桥上方藏着碎片，腾空收集。<br>两张地图共用余额与装备。</p></details>'
 }
 export function modePanel(profile,seed) {
   const ruins=profile.map==='ruins', daily=profile.game==='daily'
-  let html=mapPicker(profile.map)+tabs('game',modes,profile.game)
+  const rule=rules[weekRule(profile.week.id)]
+  let html=mapPicker(profile.map)+tabs('game',modes,profile.game)+
+    row('本周 · '+rule.name,rule.tip,chip('weeklyRule','',profile.weeklyRule?'已开启':'开启',profile.weeklyRule))
   const names=ruins?biomes:areas
   const route=ruins?ruinsRoute(profile.ruinsStart):routeFor(profile.theme,profile.startArea)
   if(ruins) {
@@ -118,7 +130,7 @@ export function modePanel(profile,seed) {
 export function taskPanel(profile,period) {
   let html=tabs('period',{day:'每日',week:'每周',all:'成就',atlas:'图鉴'},period)+atlas(profile,period==='atlas')
   if(period==='atlas') return html
-  for(const task of missions.filter(task=>task.period===period)) {
+  for(const task of missionsFor(profile).filter(task=>task.period===period)) {
     const count=Math.min(task.target,progress(profile,task))
     html+=row(taskTitle(task,profile),`${count} / ${task.target}<progress value="${count}" max="${task.target}"></progress>`,count===task.target?'已领取':`+${task.reward} ${currency(profile)}`)
   }
@@ -126,21 +138,22 @@ export function taskPanel(profile,period) {
 }
 
 // Targets belong to the view only. They never compete for a saved top-ten slot.
-const targets=[['蛇山夜跑侠',960],['汉口飞毛腿',1500],['轮渡老司机',2200],['光谷加班王',3200]]
-
-export function rankPanel(profile,board,map=profile.map) {
+export function rankPanel(profile,board,map=profile.map,filter='all') {
   const ruins=map==='ruins'
-  const entries=ruins?(board==='top'?profile.ruinsTop:profile.ruinsWeekly):profile[board]
+  const key=ruins?(board==='top'?'ruinsTop':'ruinsWeekly'):board
+  const filters={all:'全部',...modes,...(ruins?paceModes:{})}
+  if(!Object.hasOwn(filters,filter)) filter='all'
+  const entries=filter==='all'?profile[key]:profile.boards[key+'-'+filter]??[]
   const best=Math.max(0,...entries.map(entry=>entry.distance))
-  const html=mapPicker(map,'rankMap')+atlas({...profile,map})+tabs('board',{top:'总榜 · 前十',weekly:'周榜 · 前十'},board)
+  const html=mapPicker(map,'rankMap')+atlas({...profile,map})+tabs('board',{top:'总榜 · 前十',weekly:'周榜 · 前十'},board)+
+    tabs('rankMode',filters,filter)
   const records=entries.map((entry,index)=>row(`${index+1}. ${ruins?'奇境':'江城'} · ${modeName(entry.mode,entry.level,entry.risk)}`,`${integer(entry.distance)}m · 种子 ${entry.seed>>>0}`,`${integer(entry.score)} 分`)).join('')
-  if(ruins) return html+`<p class="recap">今日奇境最高 ${integer(profile.day.ruinsBest??0)} 分</p>`+(records||'<p class="recap">尚无奇境记录</p>')
-  const goals=targets.map(([name,distance])=>{
+  const goals=targets[map].map(([name,distance])=>{
     const reached=best>=distance
     return `<div class="target${reached?' reached':''}"><span>NPC 靶子</span><b>${name}</b><strong>${integer(distance)} m</strong><small>${reached?'✓ 已追上':`差 ${integer(distance-best)} m`}</small></div>`
   }).join('')
-  return html+(records||'<p class="recap">尚无个人记录，跑完一局即可上榜。</p>')+
-    `<h3>江城追赶目标</h3><p class="recap">本榜十局最远 ${integer(best)} m · 靶子不占名次</p><div class="targets">${goals}</div>`
+  return html+(ruins?`<p class="recap">今日奇境最高 ${integer(profile.day.ruinsBest??0)} 分</p>`:'')+(records||'<p class="recap">尚无个人记录，跑完一局即可上榜。</p>')+
+    `<h3>${ruins?'奇境':'江城'}追赶目标</h3><p class="recap">本榜十局最远 ${integer(best)} m · 靶子不占名次</p><div class="targets">${goals}</div>`
 }
 
 export function volumePanel(profile) {

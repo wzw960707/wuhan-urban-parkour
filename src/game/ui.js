@@ -1,11 +1,12 @@
+import { rules, weekRule } from './challenge.js'
 import { biomes, dailySeed, dailyStart, fragments } from './ruins.js'
 import { icon } from './icons.js'
 import { drawLogo } from './logo.js'
 import { areas, passage, SECTION, themes } from './route.js'
-import { weather } from './sky.js'
-import { compactCount, statusLine, ruinsPrompt } from './readouts.js'
+import { weatherOptions as weather } from './sky.js'
+import { compactCount, statusLine, ruinsPrompt, liveBuffs, diagnosis, highlights } from './readouts.js'
 import { multi, tier, dashCoinLimit } from './run.js'
-import { dishes, meals } from './market.js'
+import { dishes, meals, partnerFor, mealWindow } from './market.js'
 import { streets } from './environment.js'
 import { catalog } from './shop.js'
 import { events, eventStart, eventEnd, restStart } from './events.js'
@@ -27,7 +28,7 @@ const guide=ruins=>
     '<p><b>跳跃</b><span>W / ↑ / 空格　上滑，连按二段跳</span></p>'+
     '<p><b>滑铲</b><span>S / ↓ / Shift　下滑，空中可速降</span></p>'+
     '<p><b>冲刺 / 取消</b><span>E 或点能量条 · 取消返还余量</span></p>'+
-    '<p><b>主动道具</b><span>F 或点道具 · 每局一次，脉冲无目标时保留</span></p>'+
+    '<p><b>主动道具</b><span>F 或点道具 · 库存 1 次，无伤过事件、拼套餐或捡碎片补充</span></p>'+
     '<p><b>暂停</b><span>Esc / P　或点右上角暂停键</span></p>'+
   `</div><p class="hint">每 6 连击升一档，最高 ×5，停 2.45 秒开始衰减。极限闪避回能 8%，加 3 连击。满能冲刺自动吸附，拾取价值翻倍，单次冲刺拾取回能上限 ${dashCoinLimit}%，×3 起冲刺再加 50% 分。</p>`+
   `<p class="hint">破盾后无伤跑 96 米甩开追兵，${ruins?'冲刺或巨灵':'冲刺'}期间每米抵三米。取消冲刺返还剩余能量，保留的拾取回能不超过已消耗的一半。</p>`+
@@ -55,9 +56,11 @@ export class UI {
     this.state='title'
     this.timer={bonus:0,announce:0,'chain-pop':0}
     this.lastStage=1
+    this.badges=new Map()
     this.dashBar=$('dash').querySelector('i')
     drawLogo($('logo'))
     document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon))
+    $('weekly-rule').onclick=()=>action('weeklyRule')
     $('start').onclick=()=>action('start')
     $('guide').onclick=()=>action('guide')
     $('dash').onclick=()=>action('dash')
@@ -118,8 +121,9 @@ export class UI {
     $('pause').hidden=state!=='playing'
     $('overlay').hidden=!modal
     $('tools').hidden=modal
-    const ruins=profile.map==='ruins'
-    $('game').dataset.map=profile.map
+    const inRun=p&&['playing','paused','revive','over'].includes(state)
+    const ruins=inRun?p.ruins:profile.map==='ruins'
+    $('game').dataset.map=inRun?p.map:profile.map
     $('atmosphere').hidden=ruins
     const count=compact()?compactCount:integer
     $('best').textContent=count(ruins?profile.ruinsBest:profile.score)
@@ -127,6 +131,10 @@ export class UI {
     $('dash').setAttribute('aria-label',ruins?'金徽冲刺或取消':'热干面冲刺或取消')
     $('dash').firstElementChild.innerHTML=icon(ruins?'sun':'bowl')
     if(state==='title') {
+      const rule=rules[weekRule(profile.week.id)]
+      update($('weekly-rule'),'本周 · '+rule.name+'　'+(profile.weeklyRule?'开':'关'))
+      $('weekly-rule').title=rule.tip
+      $('weekly-rule').setAttribute('aria-pressed',String(profile.weeklyRule))
       $('map-picker').innerHTML=mapPicker(profile.map)
       $('brand').textContent=ruins?'MYTHIC RUINS':'WUHAN URBAN PARKOUR'
       $('place').textContent=areas[profile.startArea]+'出发'
@@ -147,7 +155,7 @@ export class UI {
     const start=profile.game==='timed'&&profile.day.timed?button('modes','切换赛道','flag',true):button('start','开始奔跑','play',true)
     const home=button('title','返回首页','home')
     const resume=button('resume','继续奔跑','play',true)
-    const retry=profile.game==='timed'?button('modes','切换模式','flag',true):button('start','再跑一次','restart',true)
+    const retry=profile.game==='timed'||p?.fromLink?button('modes','选择赛道','flag',true):button('start','再跑一次','restart',true)
     const dialog=(eyebrow,title,content,choices)=>{
       const focused=document.activeElement?.dataset
       const previous=focused?.do, value=focused?.value
@@ -166,29 +174,37 @@ export class UI {
     if(state==='modes') return dialog('ROUTE / 01','选择赛道',modePanel(profile,this.seed),profile.game==='timed'&&profile.day.timed?home:start+home)
     if(state==='shop') return dialog(funds(profile),'跑者工坊',shopPanel(profile,this.category),start+home)
     if(state==='tasks') return dialog(funds(profile),'任务与图鉴',taskPanel(profile,this.period),start+home)
-    if(state==='ranking') return dialog('LOCAL / TOP 10','本机排行榜',rankPanel(profile,this.board,this.rankMap),home)
+    if(state==='ranking') return dialog('LOCAL / TOP 10','本机排行榜',rankPanel(profile,this.board,this.rankMap,this.rankMode),home)
     if(state==='settings') return dialog('SETTINGS','音量与画质',volumePanel(profile),home)
-    const stats='<div class="stats"><div>本次得分<strong>'+integer(p.score)+'</strong></div><div>奔跑距离<strong>'+integer(p.distance)+' m</strong></div></div>'
+    const sample=p.meter?.summary()
+    const diagnostic=sample?`<p class="recap">画质 ${sample.quality} · 最近 ${sample.samples} 帧 · ${sample.fps} FPS<br>帧间隔 P50 / P95 / P99　${sample.p50} / ${sample.p95} / ${sample.p99} ms</p>`:''
+    const stats='<div class="stats"><div>本次得分<strong>'+integer(p.score)+'</strong></div><div>奔跑距离<strong>'+integer(p.distance)+' m</strong></div></div>'+diagnostic
     const found=Object.keys(dishes).filter(id=>p.breakfast[id])
     const menu=found.map(id=>`${dishes[id]} ×${p.breakfast[id]}`).join(' · ')
-    const summary=`<p class="recap">${mapNames[p.map]} · ${modeName(p.mode,p.level,p.risk)} · 种子 ${p.seed}<br>${p.ruins?'金徽':'通币'} ${p.coins} · 闪避 ${p.dodges} · 徽章 ${p.badges} · 最高连击 ×${p.peak}</p>`+
+    const styles=[p.practice?'练习':'',rules[p.rule]?.name,p.dodgeBoost?'闪避回能 ×2':'',p.magnetBoost?'磁力 ×1.5':'',p.chainBest?'最高连闪 ×'+p.chainBest:''].filter(Boolean)
+    const summary=(styles.length?`<p class="recap">${styles.join(' · ')}</p>`:'')+`<p class="recap">${mapNames[p.map]} · ${modeName(p.mode,p.level,p.risk)} · 种子 ${p.seed}<br>${p.ruins?'金徽':'通币'} ${p.coins} · 闪避 ${p.dodges} · 徽章 ${p.badges} · 最高连击 ×${p.peak}</p>`+
       (p.ruins?`<p class="tasting">本局探索 ${p.biomes.length}/8 · 碎片 ${p.relics.length}/8<small>${p.relics.map(i=>fragments[i]).join(' · ')||'跳过第二排断桥，收集悬空碎片'}</small></p>`:
         `<p class="tasting">江城食单 ${found.length}/7 · 套餐 ×${p.meals}<small>${menu||'沿通币路线寻找第一味'}</small></p>`)
     const unit=currency(p)
     const district=(p.ruins?biomes:areas)[p.area]
+    const cause=p.fatal?`<p class="cause">${diagnosis(p)}</p>`:''
     const finish=button('finish','结束结算','flag')
     if(state==='paused') dialog(district,'已暂停',stats+`<p class="hint">${statusLine(p)}</p>`+summary,resume+finish)
     if(state==='revive') {
       const cost=revivePrice(profile), available=balance(profile,p)
       const offer=available>=cost?button('revive',`复活 ${cost} ${unit}`,'restart',true):''
-      dialog(`每局一次 · 当天每次涨 10 ${unit}`,'继续奔跑？',stats+summary+`<p class="hint">可用 ${available} ${unit}（含本局） · ${offer?'复活恢复一层盾，保护 2.5 秒。':`不足 ${cost} ${unit}，暂不能复活。`}</p>`,offer+finish)
+      dialog(`每局一次 · 当天每次涨 10 ${unit}`,'继续奔跑？',cause+stats+summary+`<p class="hint">可用 ${available} ${unit}（含本局） · ${offer?'复活恢复一层盾，保护 2.5 秒。':`不足 ${cost} ${unit}，暂不能复活。`}</p>`,offer+finish)
     }
     if(state==='over') {
       const result=p.settled
       const title=p.finished?(p.mode==='tour'?'巡礼通关！':'挑战完成！'):result.best?'刷新最高分！':'本次跑酷结束'
       const detail=`<p class="hint">入账 +${integer(result.income)} · 余额 ${integer(profile.wallet)} ${unit}${result.feedback.length?'<br>'+result.feedback.join(' · '):''}${this.meta.sessionOnly?'<br>存档不可用 · 仅本次有效':''}</p>`
       $('game').dataset.record=String(result.best)
-      dialog(result.best?'个人新纪录':district,title,nextRunPanel(profile,p)+stats+detail+summary+atlas(profile)+
+      const replay=`<div class="share-actions">${button('revenge',p.mode==='timed'||p.practice?'同种子复仇 · 练习':'同种子复仇','restart')}</div>`
+      const sharing=`<div class="share-actions">${button('copyLink','复制挑战链接','flag')}${button('savePoster','下载海报','tasks')}${button('copyPoster','复制海报','pack')}</div>
+        <p class="recap" id="share-note" role="status"></p><input id="share-url" aria-label="挑战链接" readonly hidden>`
+      dialog(result.best?'个人新纪录':district,title,cause+nextRunPanel({...profile,map:p.map},p)+stats+
+        `<p class="recap">${highlights(p)}</p>`+replay+sharing+detail+summary+atlas(profile)+
         `<button class="chip swap" data-do="swapRun" data-value="${ruins?'wuhan':'ruins'}">切换至${ruins?'江城大穿越':'奇境遗迹'}开跑 →</button>`,retry+home)
     }
   }
@@ -205,7 +221,7 @@ export class UI {
   }
   message(kind,text) {
     if(!text) return
-    const id=['soon','enter','event','preview'].includes(kind)?'announce':['tier','dodge'].includes(kind)?'chain-pop':'bonus'
+    const id=['soon','enter','event','preview','breakthrough'].includes(kind)?'announce':['tier','dodge'].includes(kind)?'chain-pop':'bonus'
     const el=$(id)
     // Preserve hit, meal and collectible feedback through simultaneous
     // lower-priority pickup events.
@@ -228,9 +244,12 @@ export class UI {
     }
   }
   prompt(p,cue,danger,items=[]) {
-    const el=$('tutorial'), arrow=p.windDirection>0?'→':'←'
+    const el=$('tutorial')
     let text='',go=false
-    if(cue) {
+    if(cue?.ruins) {
+      text=ruinsPrompt(p,danger,items).text
+      go=cue.ready
+    } else if(cue) {
       text=(cue.ready?'':'准备 · ')+(cue.direction.endsWith('2')?(cue.direction==='left2'?'←← 左移两道':'→→ 右移两道'):actions[cue.action])
       if(p.preview) update($('area'),`前方 · ${p.preview.name}`)
     }
@@ -239,14 +258,12 @@ export class UI {
       text=hint.text
       go=hint.ready
     } else if(p.ruins&&p.distance<18) text=p.level==='normal'&&!p.risk?'跟金徽变道或上滑跳滚筒':'左右变道 · 跟金徽走安全道'
-    else if(p.ruins&&p.distance<58&&!p.relics.length) text='第二排断桥 · 跃起拿碎片'
-    else if(p.chase) text=(p.ruins?'石像逼近':'疾风追击')+' · '+Math.ceil(p.chase)+' m'
-    else if(p.signal==='windSoon') text=`${arrow} 侧风将至 · ${p.egg?'暖胃稳步':'逆风稍慢'}`
-    else if(p.signal==='wind') text=`${arrow} ${arrow} ${p.area===9?'草原微风':'桥面侧风'} · 向${p.windDirection>0?'右':'左'}`
+    else if(p.ruins&&p.distance<58&&!p.relics.length) text=p.complete?'第二排断桥 · 跃起拿秘宝':'第二排断桥 · 跃起拿碎片'
+    else if(p.gate&&p.gate>p.distance&&p.gate-p.distance<46) text='左 闪避回能×2　中 盾+1　右 磁力×1.5'
     else if(p.preview) text=`前方 · ${p.preview.name}`
     else if(p.street) {
       const scene=streets[p.area]
-      text=scene.name+' · '+(p.onBeat?'亮拍 ×3':scene.hint)
+      text=scene.name+' · '+scene.hint
     } else if(p.signal==='metro') text='← 地铁进站 · 小心风压'
     else if(p.signal==='express') text='高铁通过 · 右侧站台 →'
     else if(p.signal==='coaster') text='过山车飞越 · 抬头看！'
@@ -255,6 +272,52 @@ export class UI {
     const signal=go?'go':cue?(cue.ready?'go':''):p.preview?'windSoon':p.onBeat?'beat':p.street??p.signal??''
     if(el.dataset.signal!==signal) el.dataset.signal=signal
     update(el,text)
+  }
+  instruments(p) {
+    const shield=p.shield?'护盾 ×'+p.shield:p.grace?'保护中':'无盾'
+    update($('status'),shield+(p.streak>=3?' · '+compactCount(p.streak)+' 连击':''))
+    const live=liveBuffs(p)
+    for(const [key,el] of this.badges) if(!p[key]) {
+      el.remove()
+      this.badges.delete(key)
+    }
+    for(const {key,name,seconds,urgent,ratio} of live) {
+      let el=this.badges.get(key)
+      if(!el) {
+        el=document.createElement('span')
+        el.innerHTML=icon(key)+'<b></b>'
+        el.setAttribute('role','img')
+        this.badges.set(key,el)
+        $('buffs').append(el)
+      }
+      if(el.lastChild.textContent!==String(seconds)) {
+        el.lastChild.textContent=seconds
+        el.title=name+' '+seconds+' 秒'
+        el.setAttribute('aria-label',el.title)
+      }
+      el.classList.toggle('urgent',urgent)
+      el.style.setProperty('--arc',Math.round(ratio*360)+'deg')
+    }
+    $('gong').hidden=!p.gong
+    $('active').classList.toggle('resonant',p.gong)
+    const wind=$('wind'), beat=$('beat'), chase=$('chase')
+    wind.hidden=!p.windDirection
+    if(!wind.hidden) update(wind,(p.windDirection>0?'→ ':'← ')+(p.signal==='windSoon'?'侧风将至':p.egg?'抗风':'侧风'))
+    beat.hidden=p.street!=='neon'
+    beat.classList.toggle('lit',p.onBeat)
+    update(beat,p.onBeat?'● 亮拍 ×3':'○ 等拍')
+    chase.hidden=!p.chase
+    if(p.chase) {
+      update(chase.firstChild,(p.ruins?'石像 ':'追兵 ')+Math.ceil(p.chase)+'m')
+      chase.lastChild.style.transform='scaleX('+p.chase/96+')'
+    }
+    const strip=$('pair'), pair=partnerFor(p), success=p.paired?.until>p.time
+    strip.hidden=!pair&&!success
+    strip.classList.toggle('paired',success)
+    if(!strip.hidden) {
+      update(strip.firstChild,success?'✦ '+p.paired.name+' · 配对成功':`${pair.dish} + ? ${pair.partner}　${Math.ceil(pair.remaining)}s`)
+      strip.lastChild.style.transform='scaleX('+(success?1:pair.remaining/mealWindow)+')'
+    }
   }
   refresh(p,dt) {
     for(const id of messages) {
@@ -276,11 +339,11 @@ export class UI {
     if(hud.dataset.zone!==(p.zone??'')) hud.dataset.zone=p.zone??''
     $('multiplier').classList.toggle('hot',stage>=3)
     update($('area'),p.ruins?biomes[p.area]:p.zone==='rest'?passage(p.area):events[p.zone]?.name??areas[p.area])
-    update($('objective'),goal(this.records,p))
+    update($('objective'),(p.practice?'练习 · ':'')+goal(this.records,p))
     const ghost=ghostHint(this.records,p)
     update($('race-info'),`${currency(p)} ${count(p.coins)}`+(ghost?' · '+ghost:''))
     if($('active').disabled===p.activeReady) $('active').disabled=!p.activeReady
-    update($('active').lastElementChild,p.activeReady?catalog[p.gear.active].name:'已使用')
+    update($('active').lastElementChild,p.activeReady?catalog[p.gear.active].name:'待充能')
     const offset=p.distance%SECTION
     const progress=p.ruins?offset/SECTION:p.zone==='rest'?(offset-restStart)/(SECTION-restStart):
       p.zone?(offset-eventStart)/(eventEnd-eventStart):offset/SECTION
@@ -292,6 +355,6 @@ export class UI {
     const fill=p.dash?p.dash/p.gear.duration:p.energy/100
     this.dashBar.style.transform='scaleX('+fill+')'
     update($('speed').firstElementChild,String(Math.round(p.speed*3.6)))
-    update($('status'),statusLine(p,small))
+    this.instruments(p)
   }
 }

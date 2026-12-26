@@ -28,7 +28,7 @@ test('每种难度和随机事件均生成七味、四道具，保留安全道�
       prev=safe
       const pickups=objects.filter(o=>o.pickup)
       assert.equal(pickups.filter(o=>toys.includes(o.kind)).length,1)
-      assert.deepEqual(pickups.filter(o=>dishes[o.kind]).map(o=>o.kind),meals[start/SECTION].slice(0,2))
+      assert.deepEqual(pickups.filter(o=>dishes[o.kind]).map(o=>o.kind),[...meals[start/SECTION].slice(0,2),meals[start/SECTION][0]])
       for(const item of pickups) seen.add(item.kind)
       for(const hazard of objects.filter(o=>!o.pickup)) {
         const marker=pickups.find(o=>o.z===hazard.target)

@@ -1,6 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { displaySettings, watchContext, sceneExposure } from '../src/game/display.js'
+import { displaySettings, watchContext, sceneExposure, FrameMeter } from '../src/game/display.js'
+
+test('帧间隔统计保留长帧、排除暂停，按最近 600 帧计算分位数',()=>{
+  const meter=new FrameMeter('smooth')
+  meter.frame(0)
+  assert.equal(meter.summary(),null)
+  for(let i=1;i<=99;i++) meter.frame(10*i)
+  meter.frame(1200)
+  assert.deepEqual(meter.summary(),{quality:'smooth',samples:100,fps:83.3,p50:10,p95:10,p99:10})
+  meter.pause()
+  meter.frame(10000)
+  assert.equal(meter.summary().samples,100)
+  for(let i=1;i<=600;i++) meter.frame(10000+i*20)
+  assert.deepEqual(meter.summary(),{quality:'smooth',samples:600,fps:50,p50:20,p95:20,p99:20})
+})
 
 test('切档与横竖屏共用分辨率预算，流畅关闭辉光，电影档受像素总量约束',()=>{
   for(const [level,ratio] of [['smooth',1.08],['high',1.5],['cinema',1.85]]){

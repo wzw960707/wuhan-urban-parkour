@@ -1,6 +1,8 @@
 import './style.css'
+import { parseChallenge } from './game/challenge.js'
+import { shareResult } from './game/poster.js'
 import { World } from './game/world.js'
-import { watchContext, watchPage } from './game/display.js'
+import { FrameMeter, watchContext, watchPage } from './game/display.js'
 import { Run, STEP, tier, approaching, tutorialCue } from './game/run.js'
 import { dailySeed, dailyStart } from './game/ruins.js'
 import { Meta } from './game/meta.js'
@@ -13,6 +15,7 @@ import { Effects } from './game/effects.js'
 import { UI } from './game/ui.js'
 
 const $=id=>document.getElementById(id)
+const diagnostic=new URLSearchParams(location.search).has('diagnostic')
 const audio=new AudioFX()
 const meta=new Meta()
 const profile=meta.data
@@ -29,8 +32,12 @@ const props=new Props(world.scene)
 const preview=()=>({gear:loadout(profile),map:profile.map,
   ruinsStart:profile.game==='daily'?dailyStart(dailySeed(profile.day.id)):profile.ruinsStart})
 const run=new Run((kind,message)=>{
-  if(!run.p.ruins) meta.learn(kind)
-  audio.play(kind)
+  if(!run.p.practice&&!run.p.ruins) meta.learn(kind)
+  if(kind.startsWith('learn-')) {
+    if(run.p.practice) run.p.lessons[kind.slice(6)]=true
+    else meta.learn(kind.slice(6))
+  }
+  audio.play(kind,run.p.dodgeChain)
   ui.message(kind,message)
   effects.burst(kind,run.p,world.camera)
   if(kind==='hit'||kind==='crash') {
@@ -68,6 +75,7 @@ const contextLost=watchContext($('world'),()=>{
 })
 
 function clearInput() {
+  run.p.meter?.pause()
   wheel.reset()
   gesture=null
   run.p.queuedTurn=null
@@ -78,7 +86,7 @@ function suspendRun() {
   audio.transport(false)
   if(ui.state!=='playing') return
   if(!run.p.dead) ui.set('paused',run.p)
-  else if(run.p.revived) settle()
+  else if(run.p.revived||run.p.practice) settle()
   else {
     meta.refresh()
     ui.set('revive',run.p)
@@ -102,7 +110,14 @@ function settle() {
 function action(name,value) {
   if(contextLost()) return
   const state=ui.state
-  if(name==='sound'||name==='volume') {
+  if(['savePoster','copyPoster','copyLink'].includes(name)&&state==='over') {
+    shareResult(name,run.p,$('share-note'),$('share-url'))
+  } else if(name==='weeklyRule'&&(state==='modes'||state==='title')) {
+    meta.refresh()
+    profile.weeklyRule=!profile.weeklyRule
+    meta.save()
+    ui.set(state,run.p)
+  } else if(name==='sound'||name==='volume') {
     if(name==='sound') profile.muted=!profile.muted
     audio.mix(profile)
     audio.unlock()
@@ -121,12 +136,22 @@ function action(name,value) {
     dirty=true
   } else if(['guide','shop','tasks','ranking','modes','settings'].includes(name)) {
     meta.refresh()
+    if(state==='over') run.reset(preview())
     if(name==='ranking') ui.rankMap=profile.map
     ui.set(name,run.p)
     dirty=true
-  } else if(['category','period','board','rankMap'].includes(name)) {
+  } else if(['category','period','board','rankMap','rankMode'].includes(name)) {
     ui[name]=value
     ui.set(state,run.p)
+  } else if(name==='box'&&state==='shop') {
+    const id=meta.box(value)
+    run.p.gear=loadout(profile)
+    ui.set('shop')
+    if(id) {
+      audio.play('chest')
+      ui.purchase('box',id)
+      dirty=true
+    }
   } else if(name==='equip'||name==='buy') {
     if(meta.shop(name,value)) {
       audio.play('coin')
@@ -165,16 +190,21 @@ function action(name,value) {
     crashTime=accumulated=0
     previous=performance.now()
     ui.set('playing',run.p)
-  } else if(name==='start'||name==='title') {
+  } else if(name==='start'||name==='title'||name==='revenge'&&state==='over'||name==='challenge'&&state==='title') {
     if(state==='playing'||state==='revive'||state==='paused') return
     if(name==='start'&&state==='modes'&&$('seed')&&!$('seed').reportValidity()) return
-    const options=name==='start'?meta.begin(new Date(),profile.game==='endless'?ui.seed:undefined):preview()
+    const options=name==='challenge'?meta.challenge(value):name==='revenge'?meta.replay(run.p):name==='start'?meta.begin(new Date(),profile.game==='endless'?ui.seed:undefined):preview()
     if(!options) return ui.set('modes')
+    const fromLink=name==='challenge'||name==='revenge'&&run.p.fromLink
     run.reset(options)
+    run.p.fromLink=fromLink
+    if(run.p.practice) run.p.lessons={...profile.ruinsTutorial}
+    if(diagnostic&&name!=='title') run.p.meter=new FrameMeter(profile.quality)
     restartCamera()
     ui.reset()
-    ui.set(name==='start'?'playing':'title',run.p)
-    if(name==='start') {
+    ui.set(name==='title'?'title':'playing',run.p)
+    if(name!=='title') {
+      if(options.practice) ui.message('enter','同种子练习 · 不入榜、不结算奖励')
       audio.play('start')
       ui.refresh(run.p,0)
     }
@@ -213,7 +243,7 @@ window.addEventListener('keydown',event=>{
     else if(state==='over'&&key==='Escape') action('title')
     else if(state!=='title') action('back')
   } else if((key==='Space'||key==='Enter')&&['title','over','guide','paused','modes'].includes(state)) {
-    action(state==='paused'?'resume':state==='over'&&profile.game==='timed'?'modes':'start')
+    action(state==='paused'?'resume':state==='over'&&(profile.game==='timed'||run.p.fromLink)?'modes':'start')
   } else if(keyMap[key]&&state==='playing') action(keyMap[key])
 })
 window.addEventListener('pointerdown',e=>{
@@ -269,6 +299,8 @@ function frame(now) {
   const menu=ui.state!=='playing'&&ui.state!=='paused'&&ui.state!=='revive'&&ui.state!=='over'
   const animating=ui.state==='title'||ui.state==='shop'
   const ticking=ui.state==='playing'&&$('weathers').hidden&&!document.hidden
+  if(ticking&&!run.p.dead) run.p.meter?.frame(now)
+  else run.p.meter?.pause()
   audio.transport(ticking&&!run.p.dead)
   if(ticking) {
     accumulated+=dt
@@ -280,7 +312,7 @@ function frame(now) {
     else if(run.p.dead) {
       crashTime+=dt
       if(crashTime>=0.37) {
-        if(run.p.revived) settle()
+        if(run.p.revived||run.p.practice) settle()
         else { meta.refresh();ui.set('revive',run.p) }
       }
     } else audio.rhythm(run.p.speed,tier(run.p),run.p.area,run.p.ruins)
@@ -290,14 +322,17 @@ function frame(now) {
     const p=run.p
     const delta=animating?dt:ticking?dt*p.scale:0
     const danger=ticking?approaching(p,run.items):null
-    const cue=tutorialCue(p,danger,run.items,profile.tutorial)
+    const cue=tutorialCue(p,danger,run.items,p.ruins?p.lessons??profile.ruinsTutorial:profile.tutorial)
+    if(cue?.ruins) cue.item.taught=true
     ui.prompt(p,cue,danger,run.items)
     props.update(menu?noItems:run.items,p.distance,p.ruins?p.time:world.time,p.x,cue,p.street==='steam',p.ruins)
     world.draw(p,delta,menu,ui.state==='shop',menu?noItems:run.items)
-    effects.draw(p,world.time,delta,profile.mode,menu,world.camera,cue?null:danger,run.items,world.runner)
+    effects.draw(p,world.time,delta,world.sky.night,menu,world.camera,cue?null:danger,run.items,world.runner)
     dirty=false
     $('boot').hidden=true
   }
   requestAnimationFrame(frame)
 }
+const challenge=parseChallenge(location.search)
+if(challenge) action('challenge',challenge)
 requestAnimationFrame(frame)

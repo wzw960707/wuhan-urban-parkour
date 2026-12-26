@@ -2,6 +2,8 @@ import { Kit, PI, light, shade } from './geometry.js'
 
 const skins=['water','works','rail','sweeper','metro','luggage','rail','bench','bamboo','hay','fence','fair']
 export function citySkin({district,kind}) {
+  if(kind==='bus') return ['tourBus','freight','tourBus','shuttle','service','service',
+    'tourBus','shuttle','shuttle','freight','freight','tourBus'][district]??'tourBus'
   if(district==null) return
   if(kind==='taxi'&&[0,3,4,5,7,8,9,11].includes(district)) return 'sweeper'
   if(kind==='low'&&[3,11].includes(district)) return 'fair'
@@ -11,7 +13,50 @@ export function citySkin({district,kind}) {
   return type==='sweeper'||type==='fair'?'works':type
 }
 
+// Shared 7.1 m chassis, distinct rooflines and silhouettes. No additional
+// material or sign per district, even in the double bus rows.
+const coaches={tourBus:0xe24a26,service:0xffb800,shuttle:0x0bb696,freight:0x354377}
+function coach(type) {
+  const k=new Kit(), tint=coaches[type], dark=0x142539, cream=0xfff9de
+  const open=type==='tourBus', freight=type==='freight', service=type==='service'
+  k.panel(0,.04,0,3.72,9.45,shade,dark,0,-PI/2)
+  k.box(0,.76,0,2.23,.95,7.1,tint)
+  k.box(0,.49,0,2.24,.19,7.12,cream)
+  k.box(0,1.99,2.6,2.13,1.55,1.86,dark)
+  k.box(0,2.81,2.6,2.25,.18,1.9,tint)
+  k.box(0,2.46,3.54,1.82,.1,.035,cream,light)
+  if(open) {
+    for(let i=0;i<5;i++) for(const s of [-1,1]) {
+      k.box(s*.53,1.6,1.07-i,.75,.78,.2,0xffb631)
+      k.box(s*1.06,1.62,1.07-i,.075,.91,.075,cream)
+    }
+  } else if(freight) {
+    for(let j=-1;j<=1;j++) {
+      k.box(0,1.93,-.94+1.57*j,1.87,1.42,1.44,0xa56541)
+      for(const s of [-1,1]) k.box(0,1.94,-.94+1.57*j+s*.51,1.9,1.45,.09,0xffc053)
+    }
+  } else {
+    k.box(0,2,-.94,2.15,1.55,5.2,service?tint:dark)
+    k.box(0,2.82,-.94,2.26,.16,5.2,cream)
+    k.box(0,3.08,-.8,1.6,.37,service?3.6:1.73,dark)
+  }
+  for(const s of [-1,1]) {
+    k.box(s*1.045,2,3.5,.095,1.62,.13,cream)
+    k.box(s*.75,.89,3.57,.46,.21,.06,0xfff097,light)
+    if(open||service) k.box(.78*s,3.01,3.13,.35,.18,.22,service?0xff5704:0xffcd4c,light)
+    k.box(s*1.11,open?2:1.27,-.92,.08,.13,5.21,cream)
+    for(const z of [-2.32,2.32]) {
+      k.tube(s*1.1,.4,z,.4,.4,.15,dark,undefined,10,0,0,PI/2)
+      k.tube(s*1.18,.4,z,.19,.19,.05,cream,undefined,10,0,0,PI/2)
+    }
+    if(!open&&!freight) for(let i=0;i<5;i++) k.box(s*1.09,2,1.55-i,.07,1.51,.12,cream)
+    for(let i=0;i<3;i++) k.box(s*(.19+.22*i),1.25,3.56,.12,.33,.08,service?dark:tint,light,0,0,s*.45)
+  }
+  return k.bake()
+}
+
 export function streetModel(type) {
+  if(Object.hasOwn(coaches,type)) return coach(type)
   const k=new Kit(), red=0xef4228, white=0xfff4d1, yellow=0xffc536, dark=0x1a2436, wood=0xa75d31
   const sides=[-1,1]
   k.panel(0,.029,0,3.15,type==='sweeper'?5.53:1.94,shade,dark,0,-PI/2)

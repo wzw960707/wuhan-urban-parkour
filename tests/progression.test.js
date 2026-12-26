@@ -1,3 +1,4 @@
+import { rotation } from '../src/game/missions.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Meta, dailyClearReward, ghostHint, revivePrice } from '../src/game/meta.js'
@@ -110,6 +111,13 @@ test('单局目标不会继承之前的最佳进度，累计型任务保留进�
   const {goal}=await import('../src/game/missions.js')
   const profile=new Meta(local(),day).data
   const p=new Run().p
+  // Select a real rotation containing the two tasks under test.
+  const ids=Array.from({length:366},(_,i)=>profile.day.id+i)
+  profile.day.id=ids.find(id=>{
+    const [first,second]=rotation('day',id)
+    return first.key==='picked'&&second.key==='magnetCoins'
+  })
+  assert.ok(profile.day.id)
   profile.day.picked=79
   p.picked=4
   assert.match(goal(profile,p),/还差 76/)

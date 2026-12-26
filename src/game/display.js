@@ -77,3 +77,34 @@ export function sceneBloom(exposure,strength) {
   const bright=Math.max(0,Math.min(1,(1.1-exposure)*2))
   return {threshold:1.24+.76*bright,strength:strength*(1-.36*bright)}
 }
+
+export function cycleAt(distance) {
+  const d=distance%2400, index=Math.floor(d/800)
+  const f=Math.min(1,Math.max(0,(d%800-680)/120))
+  return {id:[2,0,1][index],next:[0,1,2][index],blend:f*f*(3-2*f)}
+}
+
+// Optional device diagnostics. Use uncapped animation timestamps, never the
+// simulation delta (which changes during bullet time and clamps long frames).
+export class FrameMeter {
+  constructor(quality) {
+    this.quality=quality
+    this.samples=new Float64Array(600)
+    this.count=0
+    this.previous=null
+  }
+  frame(now) {
+    if(this.previous!==null&&now>this.previous)
+      this.samples[this.count++%this.samples.length]=now-this.previous
+    this.previous=now
+  }
+  pause() { this.previous=null }
+  summary() {
+    const values=this.samples.slice(0,this.count).sort()
+    const n=values.length
+    if(!n) return null
+    const percentile=f=>Number(values[Math.ceil(n*f)-1].toFixed(1))
+    const fps=1000*n/values.reduce((a,b)=>a+b,0)
+    return {quality:this.quality,samples:n,fps:Number(fps.toFixed(1)),p50:percentile(.5),p95:percentile(.95),p99:percentile(.99)}
+  }
+}

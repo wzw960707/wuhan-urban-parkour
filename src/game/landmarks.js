@@ -312,3 +312,47 @@ export function train() {
   }
   return k.bake()
 }
+
+// A single instanced batch per vignette, shared along the full station.
+export function vignette(id) {
+  const fireworks=id===11, crowd=id===2
+  const k=new Kit()
+  if(crowd) {
+    k.ball(0,1.47,0,.19,.23,.19,0x29354a,light,1)
+    k.box(0,1.03,0,.43,.61,.24,0x354465,light)
+    for(const s of [-1,1]) {
+      k.box(.13*s,.44,0,.14,.72,.17,0x192039,light)
+      k.beam([.16*s,1.21,0],[s*.47,1.79,0],.095,.1,0x17162a,light)
+      k.box(s*.49,1.89,0,.08,.38,.08,0xffc56c,light,0,0,-s*.19)
+    }
+  } else if(fireworks) k.box(0,0,0,.094,.42,.094,0xffffff,light)
+  else k.ball(0,0,0,.13,.045,.08,0xffb6d5,light)
+  const [form]=k.bake().children
+  const group=new T.InstancedMesh(form.geometry,form.material,crowd?18:64)
+  group.frustumCulled=false
+  group.visible=false
+  const node=new T.Object3D()
+  const color=new T.Color()
+  if(fireworks) for(let i=0;i<group.count;i++) group.setColorAt(i,color.set(i%3?0xffcf57:0xff73ec))
+  const move=(t,d)=>{
+    for(let i=0;i<group.count;i++) {
+      const s=i%2?1:-1
+      if(crowd) {
+        node.position.set(s*5.18,.22+.21*Math.abs(Math.sin(i+t*6)),d-54-i*2.2)
+        node.rotation.set(0,-s*.88,.12*Math.sin(t*5+i))
+      } else if(fireworks) {
+        const u=(t*.55+(s+1)*.24)%1, a=i*Math.PI/32, r=7*u*(i%5?.95:.55)
+        node.position.set(s*11+r*Math.cos(a),16+r*Math.sin(a)-3*u*u,d-120-s*23)
+        node.rotation.z=a-Math.PI/2
+        node.scale.setScalar(Math.sin(u*Math.PI)*2)
+      } else {
+        node.position.set(7-(t*3+i*1.45)%14,1+(i*1.9+45-t*.65%5)%5,d-18-i*1.98)
+        node.rotation.set(t*2+i,0,t*3+i)
+      }
+      node.updateMatrix()
+      group.setMatrixAt(i,node.matrix)
+    }
+    group.instanceMatrix.needsUpdate=true
+  }
+  return {group,move,id}
+}
