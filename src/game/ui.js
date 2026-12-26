@@ -1,16 +1,15 @@
-import { finishing, railStart, rhythmPoint } from './moves.js'
+import { poster } from './poster.js'
+import { finishing } from './moves.js'
 import { rules, weekRule } from './challenge.js'
 import { biomes, dailySeed, dailyStart, fragments } from './ruins.js'
 import { icon } from './icons.js'
 import { drawLogo } from './logo.js'
-import { areas, passage, SECTION, themes } from './route.js'
+import { areas, themes } from './route.js'
 import { weatherOptions as weather } from './sky.js'
-import { compactCount, statusLine, ruinsPrompt, liveBuffs, diagnosis, highlights } from './readouts.js'
-import { multi, tier, dashCoinLimit } from './run.js'
-import { dishes, meals, partnerFor, mealWindow } from './market.js'
-import { streets } from './environment.js'
+import { compactCount, statusLine, ruinsPrompt, liveBuffs, diagnosis, highlights, raceStatus, briefNotice } from './readouts.js'
+import { multi, tier } from './run.js'
+import { dishes, partnerFor } from './market.js'
 import { catalog } from './shop.js'
-import { events, eventStart, eventEnd, restStart } from './events.js'
 import { goal, currency } from './missions.js'
 import { balance, ghostHint, revivePrice } from './meta.js'
 import { atlas, nextRunPanel, mapNames, mapPicker, integer, modeName, funds, mileage, modePanel, shopPanel, taskPanel, rankPanel, volumePanel } from './panels.js'
@@ -21,31 +20,15 @@ const pop=el=>{
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
     el.animate([{scale:'1.13',color:'#fff3a2'},{scale:'1'}],{duration:240,easing:'ease-out'})
 }
-const messages=['announce','bonus','chain-pop']
 const update=(el,value)=>{ if(el.textContent!==value) el.textContent=value }
-const guide=ruins=>
-  '<div class="instructions">'+
-    '<p><b>左右变道</b><span>A / D　← / →　左右滑动</span></p>'+
-    '<p><b>跳跃</b><span>W / ↑ / 空格　上滑，连按二段跳</span></p>'+
-    '<p><b>滑铲</b><span>S / ↓ / Shift　下滑，空中可速降</span></p>'+
-    '<p><b>冲刺 / 取消</b><span>E 或点能量条 · 取消返还余量</span></p>'+
-    '<p><b>冲刺终结</b><span>最后 0.6 秒再按 E 或点能量条，清障并吸币</span></p>'+
-    '<p><b>滑轨</b><span>跳上护栏或锁链，左右切轨。上滑跳离，下滑速降</span></p>'+
-    '<p><b>精准落地</b><span>空中下滑踩中发光节拍环，加速弹起</span></p>'+
-    '<p><b>流派门</b><span>左右预览契约，穿门生效。满三层盾后再加盾换 150 分</span></p>'+
-    '<p><b>主动道具</b><span>F 或点道具 · 库存 1 次，无伤过事件、拼套餐或捡碎片补充</span></p>'+
-    '<p><b>暂停</b><span>Esc / P　或点右上角暂停键</span></p>'+
-  `</div><p class="hint">每 6 连击升一档，最高 ×5，停 2.45 秒开始衰减。极限闪避回能 8%，加 3 连击。满能冲刺自动吸附，拾取价值翻倍，单次冲刺拾取回能上限 ${dashCoinLimit}%，×3 起冲刺再加 50% 分。</p>`+
-  `<p class="hint">破盾后无伤跑 96 米甩开追兵，${ruins?'冲刺或巨灵':'冲刺'}期间每米抵三米。取消冲刺返还剩余能量，保留的拾取回能不超过已消耗的一半。</p>`+
-  (ruins?
-  '<h3>奇境遗迹</h3><p class="hint">每 800 m 守卫追击 20 秒。避开红色横扫，沿安全道集齐三颗能量核击退守卫。</p><p class="hint">跟金徽走安全道，每区跑满 40 m 点亮图鉴。摆锤、滚石和守卫换道，双箭头表示连换两道。尖刺预热一秒，低梁下滑，滚筒和断桥上跳，滑翔将落入断桥时变道。桥边有 90ms 起跳宽限，第二排断桥碎片每区首次拾取加 15 金徽。</p>'+
-  '<p class="hint">遗迹宝箱随机开出五种奖励之一。圣羽和青色符文带你飞跃，向下滑可提前落地。雷霆巨灵破阵得三倍分，沙漏符印让时间减半。无伤过区得徽章。</p>':
-  '<h3>江城大穿越</h3><p class="hint">跟通币变道，双箭头表示连换两道。跳过单车和围挡，滑过限高架，变道避开公交。落地前 100ms 可预按跳跃。大桥上逆风变道稍慢，顺风稍快。</p>'+
-  '<p class="hint">热干面充能 40%，三鲜豆皮补足基础护盾，冰镇酸梅汤让全场半速 3 秒。无伤通过事件可得徽章。</p>'+
-  '<h3>沿街吃一圈</h3><p class="hint">欢喜坨落地爆币，蛋酒抗风防撞击减速，香辣鸭脖让每币加 3 连击，排骨藕汤锁连击、远吸币。6 秒内连吃一对，还能拼套餐。</p>'+
-  '<div class="instructions">'+meals.map(([a,b,name,effect])=>`<p><b>${name}</b><span>${dishes[a]} + ${dishes[b]} · ${effect}</span></p>`).join('')+'</div>'+
-  '<p class="hint">踩上江风彩带提速，黄鹤铃能缩小穿限高架。拿到汉锣后下滑清障，沙燕风筝能飞过车流吃高空币，下滑提前落地。</p>')
-const actions={jump:'↑ 上滑 / 空格 跳跃',slide:'↓ 下滑 / Shift 滑铲',turn:'← → 左右滑动 / A D 变道'}
+const guide='<div class="instructions">'+
+  '<p><b>变道</b><span>← →　A / D　左右滑</span></p>'+
+  '<p><b>跳跃 / 二段跳</b><span>↑　空格　上滑</span></p>'+
+  '<p><b>滑铲 / 速降</b><span>↓　Shift　下滑</span></p>'+
+  '<p><b>冲刺 / 取消 / 终结</b><span>E　点能量条</span></p>'+
+  '<p><b>主动道具</b><span>F　点道具</span></p>'+
+  '<p><b>暂停</b><span>Esc　P</span></p></div>'
+const actions={jump:'↑ 上滑跳跃',slide:'↓ 下滑滑铲',turn:'← → 左右变道'}
 function button(id,text,iconName,primary=false) {
   return '<button class="'+(primary?'primary':'secondary')+'" data-do="'+id+'">'+icon(iconName)+text+'</button>'
 }
@@ -59,9 +42,8 @@ export class UI {
     this.board='top'
     this.action=action
     this.state='title'
-    this.timer={bonus:0,announce:0,'chain-pop':0}
+    this.timer=0
     this.lastStage=1
-    this.badges=new Map()
     this.dashBar=$('dash').querySelector('i')
     drawLogo($('logo'))
     document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon))
@@ -129,7 +111,7 @@ export class UI {
     const inRun=p&&['playing','paused','revive','over'].includes(state)
     const ruins=inRun?p.ruins:profile.map==='ruins'
     $('game').dataset.map=inRun?p.map:profile.map
-    $('atmosphere').hidden=ruins
+    $('atmosphere').hidden=ruins||inRun
     const count=compact()?compactCount:integer
     $('best').textContent=count(ruins?profile.ruinsBest:profile.score)
     $('farthest').textContent=count(ruins?profile.ruinsDistance:profile.distance)
@@ -175,7 +157,7 @@ export class UI {
         next?.focus({preventScroll:true})
       }
     }
-    if(state==='guide') return dialog(mapNames[profile.map],'操作指南',guide(ruins),start)
+    if(state==='guide') return dialog(mapNames[profile.map],'按键速查',guide,start)
     if(state==='modes') return dialog('ROUTE / 01','选择赛道',modePanel(profile,this.seed),profile.game==='timed'&&profile.day.timed?home:start+home)
     if(state==='shop') return dialog(funds(profile),'跑者工坊',shopPanel(profile,this.category),start+home)
     if(state==='tasks') return dialog(funds(profile),'任务与图鉴',taskPanel(profile,this.period),start+home)
@@ -194,7 +176,15 @@ export class UI {
     const district=(p.ruins?biomes:areas)[p.area]
     const cause=p.fatal?`<p class="cause">${diagnosis(p)}</p>`:''
     const finish=button('finish','结束结算','flag')
-    if(state==='paused') dialog(district,'已暂停',stats+`<p class="hint">${statusLine(p)}</p>`+summary,resume+finish)
+    if(state==='paused') {
+      const partner=partnerFor(p)
+      const stateLines=[goal(profile,p),ghostHint(profile,p),raceStatus(p),statusLine(p),
+        catalog[p.gear.active].name+(p.activeReady?' · 可用':' · 待充能'),
+        partner&&`${partner.dish} + ${partner.partner}　${Math.ceil(partner.remaining)}s`,
+        ...p.styles.map(card=>card.title+' · '+card.tip)].filter(Boolean)
+      const badges=liveBuffs(p).map(b=>`<span title="${b.name}" class="${b.urgent?'urgent':''}" style="--arc:${b.ratio*360}deg">${icon(b.key)}<b>${b.seconds}</b></span>`).join('')
+      dialog(district,'已暂停',stats+`<div id="buffs">${badges}</div><p class="hint">${stateLines.join('<br>')}</p>`+summary,resume+finish)
+    }
     if(state==='revive') {
       const cost=revivePrice(profile), available=balance(profile,p)
       const offer=available>=cost?button('revive',`复活 ${cost} ${unit}`,'restart',true):''
@@ -210,8 +200,22 @@ export class UI {
         <p class="recap" id="share-note" role="status"></p><input id="share-url" aria-label="挑战链接" readonly hidden>`
       const details='<details class="results"><summary>详情与分享</summary>'+sharing+detail+summary+diagnostic+atlas(profile)+
         '<button class="chip swap" data-do="swapRun" data-value="'+(ruins?'wuhan':'ruins')+'">切换至'+(ruins?'江城大穿越':'奇境遗迹')+'开跑 →</button></details>'
-      dialog(result.best?'个人新纪录':district,title,stats+cause+nextRunPanel({...profile,map:p.map},p)+
+      const preview='<div class="result-head"><button id="zoom" aria-label="放大成绩海报" aria-expanded="false"></button>'+stats+'</div>'
+      dialog(result.best?'个人新纪录':district,title,preview+cause+nextRunPanel({...profile,map:p.map},p)+
         '<p class="recap">'+highlights(p)+'</p>'+replay+details,retry+home)
+      const zoom=$('zoom')
+      try {
+        const image=poster(p)
+        image.id='poster'
+        image.setAttribute('aria-label',p.highlight?.label??'成绩海报')
+        zoom.append(image)
+        zoom.onclick=()=>{
+          const open=zoom.parentElement.classList.toggle('expanded')
+          zoom.setAttribute('aria-expanded',String(open))
+          zoom.setAttribute('aria-label',open?'缩小成绩海报':'放大成绩海报')
+          $('content').scrollTop=0
+        }
+      } catch { zoom.remove() }
     }
   }
   purchase(action,id) {
@@ -226,135 +230,68 @@ export class UI {
     pop(title)
   }
   message(kind,text) {
-    if(!text) return
-    const id=['soon','enter','event','preview','breakthrough'].includes(kind)?'announce':['tier','dodge'].includes(kind)?'chain-pop':'bonus'
-    const el=$(id)
-    // Preserve hit, meal and collectible feedback through simultaneous
-    // lower-priority pickup events.
-    if(id==='bonus') {
-      const priority=['hit','revive','meal','fragment','escape','reward'].includes(kind)?2:1
-      if(this.timer.bonus>.55&&priority<this.priority) return
-      this.priority=priority
-    }
-    el.textContent=text
-    el.classList.toggle('meal',kind==='meal')
-    if(kind==='dodge'||kind==='meal'||kind==='smash'||kind==='fragment') pop($('score'))
-    el.classList.add('on')
-    this.timer[id]=id==='announce'?1.95:1.18
+    const notice=briefNotice(kind,text)
+    if(!notice) return
+    const priority=['hit','revive','meal','fragment','dodge','finisher','gate'].includes(kind)?2:1
+    if(this.timer>.36&&priority<this.priority) return
+    if(priority===2) pop($('score'))
+    update($('feedback'),notice)
+    this.timer=.88
+    this.priority=priority
   }
   reset() {
     this.lastStage=1
     this.lastStreak=0
-    for(const id of messages) {
-      this.timer[id]=0
-      $(id).classList.remove('on')
-    }
+    this.timer=0
+    $('feedback').hidden=true
+    update($('tutorial'),'')
   }
-  prompt(p,cue,danger,items=[]) {
+  prompt(p,cue,danger,items=[],lesson='') {
     const el=$('tutorial')
-    let text='',go=false
-    if(cue?.ruins) {
-      text=ruinsPrompt(p,danger,items).text
-      go=cue.ready
+    let text='',signal=''
+    if(lesson&&!p.dead&&(!danger||cue?.ruins)) {
+      text=lesson
+      signal='lesson'
     } else if(cue) {
-      text=(cue.ready?'':'准备 · ')+(cue.direction.endsWith('2')?(cue.direction==='left2'?'←← 左移两道':'→→ 右移两道'):actions[cue.action])
-      if(p.preview) update($('area'),`前方 · ${p.preview.name}`)
-    }
-    else if(p.ruins&&danger) {
+      const dir=cue.direction
+      const action=dir.endsWith('2')?(dir==='left2'?'←← 左移两道':'→→ 右移两道'):actions[cue.action]
+      text=(cue.ready?'':'准备 · ')+action
+      if(cue.ready) signal='go'
+    } else if(p.ruins&&danger) {
       const hint=ruinsPrompt(p,danger,items)
-      text=hint.text
-      go=hint.ready
-    } else if(p.ruins&&p.distance<18) text=p.level==='normal'&&!p.risk?'跟金徽变道或上滑跳滚筒':'左右变道 · 跟金徽走安全道'
-    else if(p.ruins&&p.distance<58&&!p.relics.length) text=p.complete?'第二排断桥 · 跃起拿秘宝':'第二排断桥 · 跃起拿碎片'
-    else if(p.gate&&p.gate>p.distance&&p.gate-p.distance<52) {
-      const card=p.offer[p.lane+1]
-      text=card.icon+' · '+(p.styles.includes(card)?'已激活 +160 分':card.tip)
+      text=p.distance<150?hint.text.split(' · ')[1]:hint.text
+      if(hint.ready) signal='go'
+    } else if(p.distance>=150&&!danger&&!p.dead) {
+      if(p.gate>p.distance&&p.gate-p.distance<=52) {
+        const card=p.offer[p.lane+1]
+        text=card.icon+' · '+(p.styles.includes(card)?'重复 +160 分':card.tip)
+      } else if(finishing(p)) text='E · 震波终结'
+      else if(p.gong) text='↓ 鸣锣'
+      else if(p.boss) text='守卫 '+p.boss.energy+'/3 · '+Math.ceil(p.boss.left)+'s'
+      else if(p.windDirection) text=p.windDirection>0?'侧风 →':'← 侧风'
+      else if(p.street==='neon'&&p.onBeat) text='亮拍 ×3'
+      else if(p.lastDish) {
+        const pair=partnerFor(p)
+        if(pair) text='找'+pair.partner+' · '+Math.ceil(pair.remaining)+'s'
+      }
     }
-    else if(finishing(p)) text='再按 E / 点能量 · 震波终结'
-    else if(p.grinding) text='左右切轨 · 上滑跳离'
-    else if(p.jumps&&Math.abs(rhythmPoint(p)-p.distance%200)<9) text='对准光圈 ↓ 速降弹射'
-    else if(railStart(p)-p.distance%200<19&&p.distance%200<railStart(p)+5) text='↑ 跳上发光滑轨'
-    else if(p.preview) text=`前方 · ${p.preview.name}`
-    else if(p.street) {
-      const scene=streets[p.area]
-      text=scene.name+' · '+scene.hint
-    } else if(p.signal==='metro') text='← 地铁进站 · 小心风压'
-    else if(p.signal==='express') text='高铁通过 · 右侧站台 →'
-    else if(p.signal==='coaster') text='过山车飞越 · 抬头看！'
-    else if(p.signal==='ferry') text='轮渡鸣笛 · 右侧江面 →'
-    else if(p.signal==='train') text='← 光谷轻轨驶近 · 左侧高架'
-    const signal=go?'go':cue?(cue.ready?'go':''):p.preview?'windSoon':p.onBeat?'beat':p.street??p.signal??''
     if(el.dataset.signal!==signal) el.dataset.signal=signal
     update(el,text)
-  }
-  instruments(p) {
-    const shield=p.shield?'护盾 ×'+p.shield:p.grace?'保护中':'无盾'
-    update($('status'),shield+(p.streak>=3?' · '+compactCount(p.streak)+' 连击':''))
-    const styles=$('styles')
-    const icons=p.styles.map(card=>card.icon).join('')
-    if(styles.dataset.active!==icons) {
-      styles.dataset.active=icons
-      styles.innerHTML=p.styles.map(card=>'<b style="--ink:#'+card.color.toString(16)+'" title="'+card.tip+'">'+card.icon+'</b>').join('')
-    }
-    const live=liveBuffs(p)
-    for(const [key,el] of this.badges) if(!p[key]) {
-      el.remove()
-      this.badges.delete(key)
-    }
-    for(const {key,name,seconds,urgent,ratio} of live) {
-      let el=this.badges.get(key)
-      if(!el) {
-        el=document.createElement('span')
-        el.innerHTML=icon(key)+'<b></b>'
-        el.setAttribute('role','img')
-        this.badges.set(key,el)
-        $('buffs').append(el)
-      }
-      if(el.lastChild.textContent!==String(seconds)) {
-        el.lastChild.textContent=seconds
-        el.title=name+' '+seconds+' 秒'
-        el.setAttribute('aria-label',el.title)
-      }
-      el.classList.toggle('urgent',urgent)
-      el.style.setProperty('--arc',Math.round(ratio*360)+'deg')
-    }
-    $('gong').hidden=!p.gong
-    $('active').classList.toggle('resonant',p.gong)
-    const wind=$('wind'), beat=$('beat'), chase=$('chase')
-    wind.hidden=!p.windDirection
-    if(!wind.hidden) update(wind,(p.windDirection>0?'→ ':'← ')+(p.signal==='windSoon'?'侧风将至':p.egg?'抗风':'侧风'))
-    beat.hidden=p.street!=='neon'
-    beat.classList.toggle('lit',p.onBeat)
-    update(beat,p.onBeat?'● 亮拍 ×3':'○ 等拍')
-    chase.hidden=!p.chase&&!p.boss
-    if(p.boss) {
-      const b=p.boss
-      update(chase.firstChild,(b.stun?'击退 '+Math.ceil(b.stun)+'s':'守卫 '+b.energy+'/3')+' · '+Math.ceil(b.left)+'s')
-      chase.lastChild.style.transform='scaleX('+b.left/20+')'
-    } else if(p.chase) {
-      update(chase.firstChild,(p.ruins?'石像 ':'追兵 ')+Math.ceil(p.chase)+'m')
-      chase.lastChild.style.transform='scaleX('+p.chase/96+')'
-    }
-    const strip=$('pair'), pair=partnerFor(p), success=p.paired?.until>p.time
-    strip.hidden=!pair&&!success
-    strip.classList.toggle('paired',success)
-    if(!strip.hidden) {
-      update(strip.firstChild,success?'✦ '+p.paired.name+' · 配对成功':`${pair.dish} + ? ${pair.partner}　${Math.ceil(pair.remaining)}s`)
-      strip.lastChild.style.transform='scaleX('+(success?1:pair.remaining/mealWindow)+')'
-    }
+    $('feedback').hidden=!!(this.timer<=0||text||danger||p.distance<150||p.dead)
   }
   refresh(p,dt) {
-    for(const id of messages) {
-      if(this.timer[id]>0) {
-        this.timer[id]-=dt
-        if(this.timer[id]<=0) $(id).classList.remove('on')
-      }
-    }
-    const small=compact(), count=small?compactCount:integer
+    this.timer=Math.max(0,this.timer-dt)
+    const count=compact()?compactCount:integer
     update($('score'),count(p.score))
-    update($('distance'),count(p.distance))
     update($('multiplier'),'×'+multi(p))
-    $('chain').firstElementChild.style.transform=`scaleX(${Math.min(1,p.streak/24)})`
+    const shield=$('shield'), timer=$('timer')
+    const label=p.grace?'保护 '+Math.ceil(p.grace)+'s':'护盾 ×'+p.shield
+    update(shield.lastElementChild,p.grace?Math.ceil(p.grace)+'s':'×'+p.shield)
+    shield.setAttribute('aria-label',label)
+    shield.title=label
+    shield.classList.toggle('empty',!p.shield&&!p.grace)
+    timer.hidden=p.mode!=='timed'
+    if(!timer.hidden) update(timer,Math.ceil(60-p.elapsed)+'s')
     const stage=tier(p)
     if(stage>this.lastStage) pop($('multiplier'))
     if(this.lastStreak&&p.streak===0&&!matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -365,18 +302,18 @@ export class UI {
     this.lastStage=stage
     const hud=$('hud')
     if(hud.dataset.stage!==String(stage)) hud.dataset.stage=stage
-    if(hud.dataset.zone!==(p.zone??'')) hud.dataset.zone=p.zone??''
     $('multiplier').classList.toggle('hot',stage>=3)
-    update($('area'),p.ruins?biomes[p.area]:p.zone==='rest'?passage(p.area):events[p.zone]?.name??areas[p.area])
-    update($('objective'),(p.practice?'练习 · ':'')+goal(this.records,p))
-    const ghost=ghostHint(this.records,p)
-    update($('race-info'),`${currency(p)} ${count(p.coins)}`+(ghost?' · '+ghost:''))
-    if($('active').disabled===p.activeReady) $('active').disabled=!p.activeReady
-    update($('active').lastElementChild,p.activeReady?catalog[p.gear.active].name:'待充能')
-    const offset=p.distance%SECTION
-    const progress=p.ruins?offset/SECTION:p.zone==='rest'?(offset-restStart)/(SECTION-restStart):
-      p.zone?(offset-eventStart)/(eventEnd-eventStart):offset/SECTION
-    $('progress').firstElementChild.style.transform='scaleX('+progress+')'
+    const active=$('active')
+    if(active.dataset.item!==p.gear.active) {
+      active.title=''
+      active.dataset.item=p.gear.active
+      active.lastElementChild.innerHTML=icon(p.gear.active)
+    }
+    if(active.disabled===p.activeReady||!active.title) {
+      active.disabled=!p.activeReady
+      active.title=catalog[p.gear.active].name+(p.activeReady?' (F)':' · 待充能')
+      active.setAttribute('aria-label',active.title)
+    }
     const ready=p.energy===100&&!p.dash
     $('dash').classList.toggle('ready',ready)
     $('dash').classList.toggle('finish',finishing(p))
@@ -385,7 +322,5 @@ export class UI {
     update($('dash-label'),finishing(p)?'震波终结':p.dash?'取消 · ×2':p.ruins?'金徽能量':'热干面能量')
     const fill=p.dash?p.dash/p.gear.duration:p.energy/100
     this.dashBar.style.transform='scaleX('+fill+')'
-    update($('speed').firstElementChild,String(Math.round(p.speed*3.6)))
-    this.instruments(p)
   }
 }

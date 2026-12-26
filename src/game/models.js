@@ -1,5 +1,7 @@
+import { body, wheel, fascia } from './vehicles.js'
+import { heroAssets } from './heroAssets.js'
 import * as T from 'three'
-import { Kit, light, glow, shade, paintedMetal, glassGloss, warmWood, PI, mapped, canvas, texture } from './geometry.js'
+import { Kit, light, glow, shade, contactShade, paintedMetal, glassGloss, warmWood, PI, mapped, canvas, texture } from './geometry.js'
 import { label, font } from './textures.js'
 import { hazard } from './bridge.js'
 import { LANE, floorAt, deck, deckAt } from './route.js'
@@ -69,33 +71,38 @@ function bikes() {
   return k.bake()
 }
 function taxi() {
-  const k=new Kit()
-  const l=2.04, color=0x36dba2, w=1.01
+  const k=new Kit(paintedMetal)
+  const l=2.04, color=0x27c49a, w=1.01
   shadow(k,3.6,l*2+2.62)
-  k.box(0,0.788,0,w*2,0.96,l*2,color)
-  k.box(0,0.47,0,w*2+0.03,0.227,l*2+0.08,white)
-  k.box(0,0.717,l+0.06,0.74,0.25,0.09,dark)
-  k.box(0,0.725,l+0.115,0.43,0.143,0.087,0xffb721)
-  const front=l-0.886, top=1.87
-  k.box(0,(top+1.19)/2,0,2*w-0.12,top-1.19,front*2,0x1e2e49)
-  k.box(0,top,0,2*w,0.15,front*2+0.07,white)
-  k.box(0,2.07,0,0.79,0.289,0.47,white,light)
-  k.panel(0,2.08,0.244,0.72,0.25,label('出租','#0b7062','#f2ffdd'))
+  body(k,[[-1.95,.4],[-1.98,.89],[-1.74,1.086],[-.96,1.14],[.98,1.14],
+    [1.77,1.02],[1.976,.91],[1.976,.48],[1.81,.36],[-1.77,.33]],2.03,.073,color)
+  body(k,[[-1.59,1.075],[-1.04,1.65],[-.76,1.772],[.42,1.772],[.65,1.73],
+    [1.417,1.099]],1.897,.042,0x254660,glassGloss)
+  body(k,[[-1.12,1.693],[-.81,1.796],[.49,1.796],[.703,1.707]],1.94,.043,white)
+  k.box(0,1.967,-.14,.766,.246,.414,white,light)
+  k.panel(0,1.967,.074,.708,.206,label('出租','#0b7062','#f2ffdd'))
+  fascia(k,l+.024,.777,.774)
+  k.box(0,.418,2.04,1.83,.071,.068,silver)
   for(const s of [-1,1]) {
-    k.box(s*w,1.1,0,0.047,0.141,l*2,white)
-    k.box(s*(w-0.07),0.96,l+0.043,0.34,0.228,0.112,0xfff5cb,light)
-    k.panel(s*(w-0.11),0.96,l+0.12,2.57,1.65,glow,0xffda8d)
-    k.panel(s*0.69,0.025,l+1.44,1.42,5.32,glow,0xb99a72,0,-PI/2)
-    k.box(s*0.776,0.94,-l-0.043,0.41,0.294,0.12,0xff2112,light)
-    k.panel(s*0.78,0.97,-l-0.117,1.57,1.08,glow,0xff2d12,0,PI)
-    k.box(s*(w+0.06),1.56,front-0.11,0.22,0.25,0.24,dark)
-    for(let i=0;i<=2;i++) k.box(s*(w-0.068),(top+1.13)/2,front-front*i,0.126,top-1.13,0.093,white)
+    k.box(s*w,.97,0,.032,.107,3.77,white)
+    k.box(s*w,.514,0,.036,.043,3.88,dark)
+    k.box(s*w,.841,-.23,.033,.444,.91,white)
+    k.box(s*(w+.024),.842,-.228,.025,.331,.76,0x128565)
+    k.beam([s*.948,1.12,1.43],[s*.936,1.743,.644],.068,.084,white)
+    k.beam([s*.948,1.1,-1.575],[s*.949,1.732,-.976],.078,.164,white)
+    k.box(s*.951,1.456,-.29,.064,.588,.079,dark)
+    k.beam([s*.97,1.158,.962],[s*1.1,1.246,.868],.051,.061,dark)
+    k.ball(s*1.131,1.274,.835,.129,.083,.13,white,undefined,1)
+    k.beam([s*.75,1.175,1.393],[s*.18,1.565,.916],.038,.018,0x6397b5,glassGloss)
+    k.panel(s*.78,.76,l+.1,1.83,1.14,glow,0xffda8d)
+    k.panel(s*.69,.025,l+1.44,1.42,5.32,glow,0xb99a72,0,-PI/2)
+    k.box(s*.776,.812,-l,.41,.174,.085,0xff2112,light)
     for(const t of [-1,1]) {
-      k.tube(s*w,0.39,t*l*0.639,0.39,0.39,0.12,dark,undefined,12,0,0,PI/2)
-      k.tube(s*(w+0.079),0.39,t*l*0.639,0.22,0.22,0.06,silver,undefined,12,0,0,PI/2)
+      wheel(k,s*.976,t*l*.639,.394)
+      k.box(s*1.028,.914,t*.958,.016,.045,.178,silver)
     }
   }
-  return k.bake()
+  return contactShade(k.bake(),[[0,1.12,0,1.7,.28,2.12,.54],[0,.38,0,2.1,.39,3.3,.56]])
 }
 // A stamped, bevelled face is much cheaper than two torus meshes on every
 // coin. All coins share three batches even during a full three-lane shower.
@@ -328,7 +335,7 @@ const cueHeights={...Object.fromEntries(Object.entries(hazards).map(([kind,h])=>
 export class Props {
   constructor(scene) {
     this.scene=scene
-    this.templates={sweep:sweepModel(),lantern:bonusModel(true),packet:bonusModel(false),barrier:barrier(), low:lowGate(), bikes:bikes(), taxi:taxi(),
+    this.templates={sweep:sweepModel(),lantern:bonusModel(true),packet:bonusModel(false),barrier:barrier(), low:lowGate(), bikes:bikes(), taxi:heroAssets.model('taxi',taxi),
       bowl:pickup('bowl'),doupi:pickup('doupi'),plum:pickup('plum'),magnet:pickup('magnet'),double:pickup('double') }
     for(const kind of ['duck','egg','soup','sesame',...toys]) this.templates[kind]=specialModel(kind)
     const lights=new Kit()

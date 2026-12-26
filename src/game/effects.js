@@ -1,36 +1,14 @@
-import { colors as cityColors } from './market.js'
+import { VFX3D, trailColor } from './vfx3d.js'
+export { trailColor } from './vfx3d.js'
 import { trails } from './shop.js'
 import { hazards } from './ruins.js'
 import { Vector3 } from 'three'
 import { LANE, indoors, floorAt } from './route.js'
 import { evadeDirection, speedRatio } from './run.js'
 
-const colors={...cityColors,spark:'#ffb037',grind:'#ffd649',railTurn:'#ffaf22',counter:'#71fffa',perfect:'#f9ffb1',finisher:'#ffb08b',ramp:'#5cffff',breakthrough:'#ffe664',stamp:'#7bffe4',gate:'#a4ffec',lantern:'#ff604d',packet:'#ffe662',stardust:'#a6a1ff',feather:'#96ffff',titan:'#b89cff',rune:'#4bffe9',fragment:'#fffab8',chest:'#ffba35',hourglass:'#fa8aff',escape:'#8dffee'}
 const height={...Object.fromEntries(Object.entries(hazards).map(([id,h])=>[id,h.cue])),bus:3.56,taxi:2.29,bikes:1.26,barrier:1.58,low:3.34}
 const rotation={left:-Math.PI/2,right:Math.PI/2,left2:-Math.PI/2,right2:Math.PI/2,jump:0,slide:Math.PI}
 const lights={rain:'#ffdc63',carnival:'#ff8663',narrow:'#d095ff',rest:'#69ffec'}
-
-export function trailColor(p) {
-  if(trails[p.gear.trail]) return trails[p.gear.trail].color
-  if(p.giant) return '#b3adff'
-  if(p.dash) return p.dash>p.gear.duration-0.45?'#fff8c1':p.dash>0.8?'#ffc332':'#ff6738'
-  if(p.flight||p.boost||p.duck||p.mini) return colors[p.flight?'kite':p.boost?'boost':p.duck?'duck':'mini']
-  if(p.focus||p.plum) return '#b1fff9'
-  if(p.speed>=22) return '#ff96dc'
-  if(p.speed>=17||p.gear.board==='wave') return '#4af6ff'
-  return p.gear.board==='crane'?'#ffcd47':'#f5dfbe'
-}
-
-function groundResponse(p, fallback) {
-  if(p.ruins) {
-    const palette=[['#a4d46e','dust'],['#ff6a2c','ember'],['#baf7ff','ice'],['#e4ad69','dust'],['#fff1c9','stone'],['#62f7ff','crystal'],['#8dffb1','leaf'],['#d69bff','rune']]
-    return palette[p.area%palette.length]
-  }
-  if(p.zone==='rain'||p.area===1) return ['#8cecff','water']
-  if(p.area===2) return ['#ffb04a','dust']
-  if(p.zone==='carnival') return ['#ff68cf','neon']
-  return [fallback,'spark']
-}
 
 function edge(ctx,w,h,color) {
   const gradient=ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,Math.max(w,h)*0.59)
@@ -39,14 +17,12 @@ function edge(ctx,w,h,color) {
   return gradient
 }
 
-export class Effects {
+export class Effects extends VFX3D {
   constructor(canvas) {
+    super()
     this.canvas=canvas
     this.ctx=canvas.getContext('2d')
     this.point=new Vector3()
-    this.pool=[]
-    this.particles=[]
-    this.rings=[]
     this.streaks=Array.from({length:72},()=>({angle:Math.random()*Math.PI*2,phase:Math.random(),size:0.07+Math.random()*0.21}))
     this.rain=Array.from({length:260},()=>({x:Math.random(),y:Math.random(),speed:Math.random()+0.47}))
     this.flash=0
@@ -58,55 +34,6 @@ export class Effects {
     this.focusGlow=edge(this.ctx,innerWidth,innerHeight,'#62edffbd')
     this.dashGlow=edge(this.ctx,innerWidth,innerHeight,'#ff8c26a1')
     this.slowGlow=edge(this.ctx,innerWidth,innerHeight,'#6557e583')
-  }
-  clear() {
-    this.flash=0
-    this.footfall=-1
-    this.pool.push(...this.particles)
-    this.particles.length=0
-    this.rings.length=0
-  }
-  burst(kind,player,camera) {
-    const crash=['hit','crash','smash'].includes(kind)
-    const coin=kind==='coin'
-    if(['perfect','finisher','counter','doubleJump','slide','drop','bomb','revive','boost','surf','meal','mini','fragment','dodge','smash'].includes(kind)) {
-      const foot=this.point.set(player.x,player.floor+player.y+0.12,0).project(camera)
-      this.rings.push({left:(foot.x+1)*innerWidth/2,top:(1-foot.y)*innerHeight/2,life:1,bomb:['bomb','finisher','counter'].includes(kind),color:colors[kind]??(kind==='smash'?'#ffb55d':'#a7ffff')})
-    }
-    const trail=trails[player.gear.trail]
-    const tint=colors[kind]
-    if(!crash&&!coin&&!tint&&!['bowl','doupi','plum','dash','magnet','double','land','tier','doubleJump','dodge'].includes(kind)) return
-    if(crash) this.flash=kind==='hit'?.18:kind==='smash'?.09:.28
-    const v=this.point.set(player.x,player.floor+player.y+(kind==='land'||kind==='spark'?0:1.07),0).project(camera)
-    for(let i=0;i<(kind==='spark'?7:kind==='breakthrough'?54:crash?41:coin?5:16);i++) {
-      const a=Math.random()*Math.PI*2, f=(crash?550:215)*Math.random()
-      const o=this.pool.pop()??{}
-      o.surface='spark'
-      o.x=(v.x+1)*innerWidth/2
-      o.y=(1-v.y)*innerHeight/2
-      o.vx=Math.cos(a)*f
-      o.vy=Math.sin(a)*f-116
-      o.t=0.24+Math.random()*(crash?0.51:0.18)
-      o.radius=1.4+Math.random()*(crash?6:3)
-      o.col=tint?(i%3?tint:'#fffbd8'):kind==='land'?trailColor(player):kind==='doupi'?(i%2?'#80ffad':'#ffdd67'):
-        kind==='plum'?(i%2?'#a7ffff':'#ff6595'):kind==='hit'||kind==='dodge'?(i%2?'#a7ffff':'#46beff'):
-        i%2?'#ffab19':crash?'#ff5425':'#fff997'
-      if(kind==='breakthrough') {
-        o.x=innerWidth*(i%2?.16:.84)
-        o.y=innerHeight*.58
-        o.vx=(i%2?1:-1)*innerWidth*(.1+.5*Math.random())
-        o.vy=-180-300*Math.random()
-        o.t=.84
-        o.col=['#ffcf3b','#76ffda','#ff74b1','#fdf5ce'][i%4]
-        o.radius=5
-        o.surface='ribbon'
-      }
-      if(kind==='hit'&&trail) {
-        o.surface='crystal'
-        o.col=i%2?trail.color:trail.accent
-      }
-      this.particles.push(o)
-    }
   }
   cue(item,items,p,camera) {
     const c=this.ctx, w=innerWidth, h=innerHeight
@@ -154,12 +81,9 @@ export class Effects {
     c.stroke()
     c.restore()
   }
-  wake(p,runner,camera,pace,color,preview=false) {
+  wake(p,runner,camera,pace,color) {
     const c=this.ctx, w=innerWidth,h=innerHeight
     const riding=p.gear.board!=='shoes', trail=trails[p.gear.trail]
-    const step=Math.floor((riding?p.distance*.83:runner.phase)/Math.PI)
-    const contact=!preview&&this.footfall!==step&&!p.y&&!p.slide
-    this.footfall=step
     if(p.flip) return
     for(let i=0;i<2;i++) {
       const side=i*2-1
@@ -168,20 +92,6 @@ export class Effects {
       else foot.set(0,-0.09,0.12).applyMatrix4(runner.legs[i].ankle.matrixWorld)
       foot.project(camera)
       const x=(foot.x+1)*w/2, y=(1-foot.y)*h/2
-      if(contact&&(riding||step%2===i)) {
-        const [surfaceColor,surface]=groundResponse(p,color)
-        for(let j=0;j<2+Math.floor(3*pace)+(p.dash?3:0);j++) {
-          const spark=this.pool.pop()??{}
-          spark.x=x;spark.y=y
-          spark.vx=(Math.random()-0.5)*105+side*29
-          spark.vy=Math.random()*58-45+pace*35
-          spark.t=0.13+Math.random()*0.12
-          spark.radius=1+Math.random()*1.6+pace
-          spark.col=surfaceColor
-          spark.surface=surface
-          this.particles.push(spark)
-        }
-      }
       if(trail) {
         const t=runner.phase+i*2, length=h*(.08+.07*pace)
         c.save()
@@ -312,7 +222,7 @@ export class Effects {
       c.globalAlpha=1
     }
     if(menu) {
-      if(trails[p.gear.trail]) this.wake(p,runner,camera,.4,trailColor(p),true)
+      if(trails[p.gear.trail]) this.wake(p,runner,camera,.4,trailColor(p))
       return
     }
     if(p.washUntil>p.time) {
@@ -347,15 +257,6 @@ export class Effects {
       shine.addColorStop(0,p.streak>=24?'#ff62f2a8':'#fff38087');shine.addColorStop(1,'#ffd54200')
       c.fillStyle=shine;c.fillRect(0,0,w,h)
     }
-    let remaining=0
-    for(const ring of this.rings) {
-      const radius=h*(1-ring.life+0.1)*(ring.bomb?0.8:0.18)
-      c.globalAlpha=ring.life;c.beginPath();c.ellipse(ring.left,ring.top,radius,radius*0.24,0,0,Math.PI*2)
-      c.strokeStyle=ring.color;c.lineWidth=ring.life*5;c.stroke();ring.life-=dt*2.8
-      if(ring.life>0) this.rings[remaining++]=ring
-    }
-    this.rings.length=remaining
-    c.globalAlpha=1
     const feast=p.feastFX
     const pair=feast&&{sesame:['#fff76b','#ff922a'],duck:['#51eaff','#ff432d'],egg:['#ffb630','#ffecca'],soup:['#ff8bad','#9dffcc']}[feast.variant]
     if(pair) {
@@ -382,24 +283,6 @@ export class Effects {
       this.flash=Math.max(0,this.flash-dt*2)
       c.fillStyle='rgba(255,99,31,'+this.flash+')';c.fillRect(0,0,w,h)
     }
-    remaining=0
-    for(const o of this.particles) {
-      o.x+=o.vx*dt;o.y+=o.vy*dt;o.vy+=dt*579;o.t-=dt
-      c.fillStyle=o.col;c.globalAlpha=Math.min(1,Math.max(0,o.t*4))
-      if(o.surface==='ribbon') {
-        c.save();c.translate(o.x,o.y);c.rotate(o.t*13);c.fillRect(-2,-6,4,12);c.restore()
-      } else if(o.surface==='water') {
-        c.beginPath();c.ellipse(o.x,o.y,o.radius*1.8,o.radius*.55,0,0,Math.PI*2);c.strokeStyle=o.col;c.lineWidth=1;c.stroke()
-      } else if(o.surface==='ice'||o.surface==='crystal') {
-        c.save();c.translate(o.x,o.y);c.rotate(o.t*8);c.beginPath();c.moveTo(0,-o.radius*1.3);c.lineTo(o.radius,0);c.lineTo(0,o.radius*1.3);c.lineTo(-o.radius,0);c.closePath();c.fill();c.restore()
-      } else {
-        c.fillRect(o.x,o.y,o.radius,o.radius*1.2)
-      }
-      if(o.t>0) this.particles[remaining++]=o
-      else this.pool.push(o)
-    }
-    this.particles.length=remaining
-    c.globalAlpha=1
     if(p.giant) {
       c.save()
       c.strokeStyle='#ccdcff';c.lineWidth=2;c.shadowColor='#956dff';c.shadowBlur=8

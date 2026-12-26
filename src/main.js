@@ -1,3 +1,5 @@
+import { heroAssets, localModels } from './game/heroAssets.js'
+import { Coach } from './game/coaching.js'
 import './style.css'
 import { parseChallenge } from './game/challenge.js'
 import { shareResult } from './game/poster.js'
@@ -16,14 +18,16 @@ import { UI } from './game/ui.js'
 
 const $=id=>document.getElementById(id)
 const diagnostic=new URLSearchParams(location.search).has('diagnostic')
+if(Object.keys(localModels).length) await heroAssets.load(localModels)
 const audio=new AudioFX()
+const coach=new Coach()
 const meta=new Meta()
 const profile=meta.data
 const ui=new UI(action,meta)
 const effects=new Effects($('effects'))
 let world
 try {
-  world=new World($('world'))
+  world=new World($('world'),effects)
 } catch(error) {
   $('boot').textContent='场景加载失败，请使用支持 WebGL 2 的浏览器并开启硬件加速。'
   throw error
@@ -34,12 +38,13 @@ const preview=()=>({gear:loadout(profile),map:profile.map,
 const run=new Run((kind,message)=>{
   if(!run.p.practice&&!run.p.ruins) meta.learn(kind)
   if(kind.startsWith('learn-')) {
-    if(run.p.practice) run.p.lessons[kind.slice(6)]=true
+    if(run.p.practice) run.p.ruinsTutorial[kind.slice(6)]=true
     else meta.learn(kind.slice(6))
   }
   audio.play(kind,run.p.dodgeChain)
   ui.message(kind,message)
-  effects.burst(kind,run.p,world.camera)
+  effects.burst(kind,run.p)
+  world.highlights.offer(kind)
   if(kind==='hit'||kind==='crash') {
     world.shake=kind==='hit'?0.63:1
     world.hitStop=Math.max(world.hitStop,kind==='hit'?.034:.045)
@@ -94,8 +99,8 @@ function suspendRun() {
 }
 
 function restartCamera() {
-  world.reset()
-  effects.clear()
+  coach.reset()
+  world.reset(run.p.ruins?profile.ruinsBest:profile.score)
   clearInput()
   previous=performance.now()
   accumulated=crashTime=0
@@ -111,7 +116,7 @@ function action(name,value) {
   if(contextLost()) return
   const state=ui.state
   if(['savePoster','copyPoster','copyLink'].includes(name)&&state==='over') {
-    shareResult(name,run.p,$('share-note'),$('share-url'))
+    shareResult(name,run.p,$('share-note'),$('share-url'),$('poster'))
   } else if(name==='weeklyRule'&&(state==='modes'||state==='title')) {
     meta.refresh()
     profile.weeklyRule=!profile.weeklyRule
@@ -198,7 +203,10 @@ function action(name,value) {
     const fromLink=name==='challenge'||name==='revenge'&&run.p.fromLink
     run.reset(options)
     run.p.fromLink=fromLink
-    if(run.p.practice) run.p.lessons={...profile.ruinsTutorial}
+    if(run.p.practice) {
+      run.p.lessons={...profile.lessons}
+      run.p.ruinsTutorial={...profile.ruinsTutorial}
+    }
     if(diagnostic&&name!=='title') run.p.meter=new FrameMeter(profile.quality)
     restartCamera()
     ui.reset()
@@ -302,33 +310,36 @@ function frame(now) {
   if(ticking&&!run.p.dead) run.p.meter?.frame(now)
   else run.p.meter?.pause()
   audio.transport(ticking&&!run.p.dead)
+  const coached=ticking&&!run.p.dead?dt*coach.tick(dt):dt
   if(ticking) {
-    accumulated+=dt
+    // Keep the 60-second challenge on its original clock.
+    accumulated+=run.p.mode==='timed'?dt:coached
     while(accumulated>=STEP&&!run.p.dead&&!run.p.finished) {
       run.step()
       accumulated-=STEP
     }
-    if(run.p.finished) settle()
-    else if(run.p.dead) {
+    if(run.p.dead) {
       crashTime+=dt
       if(crashTime>=0.72) {
         if(run.p.revived||run.p.practice) settle()
         else { meta.refresh();ui.set('revive',run.p) }
       }
-    } else audio.rhythm(run.p.speed,tier(run.p),run.p.area,run.p.ruins)
+    } else if(!run.p.finished) audio.rhythm(run.p.speed,tier(run.p),run.p.area,run.p.ruins)
     ui.refresh(run.p,dt)
   }
   if(animating||ticking||dirty) {
     const p=run.p
-    const delta=animating||ticking&&p.dead?dt:ticking?dt*p.scale:0
+    const delta=animating||ticking&&p.dead?dt:ticking?coached*p.scale:0
     const danger=ticking?approaching(p,run.items):null
-    const cue=tutorialCue(p,danger,run.items,p.ruins?p.lessons??profile.ruinsTutorial:profile.tutorial)
-    if(cue?.ruins) cue.item.taught=true
-    ui.prompt(p,cue,danger,run.items)
+    if(ticking) coach.prompt(p,danger,meta)
+    const cue=tutorialCue(p,danger,run.items,p.ruins?p.ruinsTutorial??profile.ruinsTutorial:profile.tutorial)
+    if(cue?.ruins&&p.distance>=150&&(p.practice?p.lessons:profile.lessons)[danger.kind]) cue.item.taught=true
+    ui.prompt(p,cue,danger,run.items,coach.text)
     props.update(menu?noItems:run.items,p.distance,p.ruins?p.time:world.time,p.x,cue,p.street==='steam',p.ruins,p.route)
     world.draw(p,delta,menu,ui.state==='shop',menu?noItems:run.items)
     effects.morning=world.sky.morning
     effects.draw(p,world.time,delta,world.sky.night,menu,world.camera,cue?null:danger,run.items,world.runner)
+    if(ticking&&p.finished) settle()
     dirty=false
     $('boot').hidden=true
   }

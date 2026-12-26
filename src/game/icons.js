@@ -1,4 +1,5 @@
 const art={
+  bomb:'<circle cx="12" cy="12" r="9"/><path d="M4 12h4l2-5 4 10 2-5h4"/>',
   grace:'<path d="M12 2 3 6v6q1 7 9 10 8-3 9-10V6Z M7 12l4 4 6-8"/>',
   magnet:'<path d="M4 3h5v10a3 3 0 0 0 6 0V3h5v10a8 8 0 0 1-16 0ZM4 8h5m6 0h5"/>',
   flight:'<path d="M11 20C8 10 5 11 2 4q9 0 10 7 1-7 10-7c-3 7-6 6-9 16ZM4 11l4 6m12-6-4 6"/>',

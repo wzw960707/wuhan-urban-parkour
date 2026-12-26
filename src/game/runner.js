@@ -1,16 +1,18 @@
+import { heroAssets } from './heroAssets.js'
 import * as T from 'three'
 import { trails } from './shop.js'
 import { LANE, floorAt } from './route.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { Kit, light, PI, shade, softCloth, paintedMetal, random, glow } from './geometry.js'
+import { Kit, light, PI, shade, profile, contactShade, softCloth, paintedMetal, random, glow } from './geometry.js'
 
 const red=0xff3513, hot=0xff5618, darkRed=0x9b231e, white=0xfff4dc
 const fabric=0x182039, leather=0x101527, cloth=0x2a344e, seam=0x535a71, skin=0xda7950, hair=0x211625
 function rounded(k,x,y,z,w,h,d,r,c,rz=0,rx=0) {
   k.shape(new RoundedBoxGeometry(w,h,d,2,r),x,y,z,1,1,1,c,undefined,rx,0,rz)
 }
-function pivot(parent,x,y,z,k) {
+function pivot(parent,x,y,z,k,shadows) {
   const group=k ? k.bake() : new T.Group()
+  if(shadows) contactShade(group,shadows)
   group.position.set(x,y,z)
   parent.add(group)
   return group
@@ -35,13 +37,25 @@ function head() {
     k.tube(s*0.228,0.205,0,0.067,0.067,0.018,red,undefined,16,0,0,PI/2)
     k.tube(s*0.24,0.205,0,0.049,0.049,0.019,cloth,undefined,16,0,0,PI/2)
   }
+  // Recessed brushed cups, copper suspension arms and a woven headband.
+  for(const s of [-1,1]) {
+    k.ring(s*.25,.205,0,.054,.008,0xffc277,paintedMetal,0,PI/2)
+    for(let i=-1;i<=1;i++) k.box(s*.253,.205,i*.017,.012,.057-.012*Math.abs(i),.007,leather)
+    k.beam([s*.238,.25,-.037],[s*.206,.375,.014],.018,.023,0xf4bc76,paintedMetal)
+    k.beam([s*.202,.279,.074],[s*.181,.18,.109],.015,.024,darkRed)
+  }
+  k.ring(0,.244,0,.211,.009,0xffcf78,paintedMetal,0,0,0,PI)
   k.ring(0,0.238,0,0.21,0.023,leather,undefined,0,0,0,PI)
   return k
 }
 function jacket(red,hot,darkRed,neon) {
   const k=new Kit(softCloth)
   rounded(k,0,0.062,0,0.432,0.26,0.32,0.084,fabric)
-  rounded(k,0,0.306,0,0.483,0.494,0.335,0.115,red)
+  const shell=profile([[.21,.08],[.237,.13],[.256,.159],[.241,.19],[.226,.26],
+    [.253,.4],[.283,.485],[.268,.535],[.22,.58],[.15,.613]],20)
+  k.shape(shell,0,0,0,1,1,.76,red)
+  k.shape(profile([[.19,.52],[.277,.573],[.304,.62],[.283,.66],[.2,.697],[.158,.69]],20),
+    0,0,.073,1,1,.79,hot)
   k.ball(0,0.455,0,0.32,0.213,0.195,hot,undefined,2)
   rounded(k,0,0.12,0,0.5,0.103,0.37,0.042,darkRed)
   rounded(k,0,0.147,0,0.513,0.036,0.378,0.014,hot)
@@ -73,6 +87,18 @@ function jacket(red,hot,darkRed,neon) {
   k.box(-0.097,0.222,0.407,0.019,0.069,0.01,hot,undefined,0,0,-0.24)
   k.box(0,0.172,0.405,0.091,0.035,0.012,red)
   k.box(0,0.172,0.414,0.057,0.008,0.007,white)
+  // Padded side panels, running stitches, webbing loops and zip hardware.
+  for(const s of [-1,1]) {
+    k.beam([s*.124,.655,.292],[s*.239,.574,.219],.017,.018,white)
+    k.beam([s*.149,.505,.356],[s*.187,.232,.34],.027,.021,leather)
+    for(let i=0;i<6;i++) k.box(s*.146,.282+i*.027,.38,.013,.013,.012,white)
+    for(let i=0;i<3;i++) k.box(s*.15,.148+i*.034,.398,.053,.014,.013,seam)
+    k.box(s*.179,.236,.389,.041,.06,.022,0xd2a06b,paintedMetal)
+    k.box(s*.179,.236,.402,.025,.025,.009,leather)
+    k.beam([s*.238,.16,.017],[s*.264,.41,.027],.024,.031,hot)
+  }
+  k.ring(-.104,.254,.418,.022,.006,0xffc868,paintedMetal)
+  k.box(0,.136,.397,.188,.013,.014,0xe9903c)
   if(neon) {
     for(const s of [-1,1]) {
       k.beam([s*0.19,0.51,0.365],[s*0.19,0.16,0.363],0.019,0.023,0xfa65ff,light)
@@ -90,13 +116,17 @@ function arm(torso,s,red,hot,darkRed) {
   for(const y of [-0.115,-0.17]) k.tube(0,y,0,0.118,0.116,0.029,white)
   k.ball(0,-0.309,0,0.098,0.104,0.099,darkRed,undefined,1)
   const upper=pivot(torso,s*0.28,0.515,0,k)
-  k.tube(0,-0.134,0,0.107,0.073,0.288,red)
+  k.shape(profile([[.076,-.28],[.084,-.229],[.076,-.2],[.102,-.143],
+    [.095,-.127],[.112,-.062],[.098,-.019],[.096,.01]]),0,0,0,1,1,1,red)
   k.tube(0,-0.212,0,0.086,0.082,0.059,darkRed)
   k.tube(0,-0.27,0,0.078,0.076,0.04,fabric)
   k.tube(0,-0.306,0,0.057,0.054,0.058,skin)
   rounded(k,0,-0.385,0,0.115,0.153,0.135,0.046,leather)
   rounded(k,-s*0.054,-0.361,-0.036,0.057,0.088,0.066,0.024,skin)
   k.box(0,-0.345,0.068,0.072,0.019,0.01,hot)
+  for(let i=0;i<4;i++) k.ball(-s*.02,-.425,i*.029-.045,.049,.047,.018,i%2?cloth:leather)
+  k.box(s*.078,-.261,0,.018,.044,.07,seam)
+  k.box(s*.09,-.261,0,.012,.024,.047,0x79ebef)
   const lower=pivot(upper,0,-0.311,0,k)
   return {upper,lower}
 }
@@ -115,14 +145,28 @@ function leg(root,s) {
   k.tube(0,-0.38,0,0.067,0.058,0.095,white)
   k.tube(0,-0.369,0,0.068,0.067,0.017,red)
   const knee=pivot(hip,0,-0.434,0,k)
-  rounded(k,0,-0.077,-0.063,0.183,0.073,0.351,0.031,white)
+  // Upturned toe, undercut arch and a separate heel counter.
+  const outline=new T.Shape()
+  outline.moveTo(-.081,.094)
+  outline.bezierCurveTo(-.094,.04,-.065,.002,-.092,-.105)
+  outline.bezierCurveTo(-.122,-.282,.096,-.291,.096,-.135)
+  outline.lineTo(.081,.089)
+  outline.quadraticCurveTo(.01,.136,-.081,.094)
+  const midsole=new T.ExtrudeGeometry(outline,{depth:.038,bevelSize:.009,bevelThickness:.008,bevelSegments:2,curveSegments:5})
+  k.shape(midsole,0,-.063,0,1,1,1,white,undefined,PI/2)
   rounded(k,0,-0.018,-0.06,0.177,0.104,0.33,0.041,red)
   rounded(k,0,0.018,0,0.17,0.108,0.196,0.029,leather)
   k.box(0,-0.02,0.106,0.11,0.064,0.024,hot)
   k.box(0,0.014,0.106,0.062,0.033,0.022,white)
   for(let i=0;i<4;i++) k.box(0,-0.116,0.042-i*0.073,0.143,0.008,0.04,i%3?0xb8361a:leather)
   for(const d of [-1,1]) k.box(d*0.085,-0.009,-0.095,0.017,0.033,0.141,white,undefined,-0.39)
-  const ankle=pivot(knee,0,-0.42,0,k)
+  for(let i=0;i<4;i++) k.box(0,.038-i*.006,-.088-i*.032,.128,.012,.014,white,undefined,0,i%2?.15:-.15)
+  for(const d of [-1,1]) {
+    k.beam([d*.094,-.057,.089],[d*.096,-.025,.015],.017,.027,0xffca52)
+    k.box(d*.08,-.064,.065,.022,.033,.087,darkRed)
+  }
+  k.box(0,.025,.106,.038,.087,.018,hot)
+  const ankle=pivot(knee,0,-0.42,0,k,[[0,-.053,0,.18,.053,.32,.37]])
   return {hip,knee,ankle}
 }
 
@@ -246,11 +290,13 @@ export class Runner {
     this.torso=pivot(this.pelvis,0,0,0)
     this.outfits={}
     for(const [id,palette] of Object.entries(palettes)) {
-      const jacketGroup=pivot(this.torso,0,0,0,jacket(...palette,id==='neon'))
+      const jacketGroup=pivot(this.torso,0,0,0,jacket(...palette,id==='neon'),
+        [[0,.558,.21,.36,.095,.32,.57],[0,.127,.23,.32,.124,.25,.53],
+          [0,.25,.352,.23,.036,.12,.48],[0,.12,0,.32,.09,.26,.32]])
       this.outfits[id]={group:jacketGroup,arms:[-1,1].map(s=>arm(jacketGroup,s,...palette))}
     }
     this.boards={wave:pivot(root,0,0,0,board(true)),crane:pivot(root,0,0,0,board(false))}
-    this.head=pivot(this.torso,0,0.627,-0.028,head())
+    this.head=pivot(this.torso,0,0.627,-0.028,head(),[[0,.096,0,.27,.146,.27,.45]])
     this.faces=Object.fromEntries(['idle','stun','dash','record','dodge'].map(id=>[id,pivot(this.head,0,0,0,visor(id))]))
     this.crown=pivot(this.head,0,0,0,crest())
     const cloak=new Kit(softCloth)
@@ -297,6 +343,7 @@ export class Runner {
     }
     this.wings=wings.bake()
     this.group.add(this.wings)
+    this.useModel=heroAssets.bindRunner(this)
     this.group.traverse(object=>{
       if(object.isMesh) {
         object.castShadow=true
@@ -362,6 +409,7 @@ export class Runner {
     this.phase+=dt*(menu?1.6:guard?11:courier?17:riding?4.2:13.2+0.21*(p.speed-15))*(p.y>0?0.4:1)
     const wave=Math.sin(this.phase),stride=Math.cos(this.phase)
     const outfit=p.gear.skin==='classic'?p.gear.hero:p.gear.skin
+    this.useModel?.(outfit==='runner')
     for(const id in this.outfits) this.outfits[id].group.visible=id===outfit
     for(const id in this.boards) this.boards[id].visible=id===p.gear.board
     this.helmet.visible=this.plate.visible=p.gear.hero==='guard'

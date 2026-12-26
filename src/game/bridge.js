@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Kit, PI, glow, light, mapped, canvas } from './geometry.js'
+import { Kit, PI, glow, light, mapped, canvas, contactShade, paintedMetal, profile } from './geometry.js'
 import { rivets, label, water } from './textures.js'
 
 const steel=0x435064, edge=0x8d8f93, cream=0xefd9b5, warm=0xffc171
@@ -45,8 +45,15 @@ function truss(k, side, y, height, depth) {
     }
     for(const level of [y,y+height]) {
       k.box(x,level,z,0.54,0.68,0.84,steel)
+      if(y>0) {
+        // Paired gussets and projecting round rivet heads on the visible deck.
+        k.box(x-side*.287,level,z,.072,.803,.938,0x526982,paintedMetal)
+        k.box(x-side*.328,level,z,.028,.644,.78,0x344157,paintedMetal)
+        k.beam([x,level,z+.12],[x,level+(level===y?.79:-.79),z-.74],.421,.114,edge,paintedMetal)
+      }
       for(const dz of [-0.26,0,0.26]) for(const dy of [-0.21,0.21]) {
-        k.box(x-side*0.28,level+dy,z+dz,0.032,0.06,0.06,edge)
+        if(y>0) k.ball(x-side*.354,level+dy,z+dz,.037,.053,.053,0xc8c0af,paintedMetal)
+        else k.box(x-side*.28,level+dy,z+dz,.032,.06,.06,edge)
       }
     }
   }
@@ -107,10 +114,28 @@ export function bridgehead() {
         k.box(x+j*2.05,17.73,dir*2.05,0.32,1.6,0.32,0xa94228)
       }
     }
+    // Stepped relief at eye level, lotus medallion and cut stone joints.
+    for(const dir of [-1,1]) {
+      k.box(x,2.753,dir*3.256,5.97,.658,.158,0x887363)
+      for(let i=-5;i<=5;i++) {
+        const u=x+.496*i
+        k.box(u,2.747,dir*3.38,.406,.406,.109,cream,undefined,0,0,PI/4)
+        k.box(u,2.747,dir*3.458,.174,.181,.069,0xa48d78,undefined,0,0,PI/4)
+      }
+      for(let i=-3;i<=3;i++) k.box(x+.93*i,1.078,dir*3.389,.025,2.07,.016,0x7e6651)
+      k.box(x,1.079,dir*3.397,6.66,.024,.016,0x7e6651)
+      k.ring(x,14.223,dir*3.481,.72,.084,warm,paintedMetal)
+      for(let i=0;i<10;i++) {
+        const a=i*PI/5
+        k.ball(x+.392*Math.sin(a),14.223+.392*Math.cos(a),dir*3.512,.136,.339,.12,
+          i%2?0xffdc9e:cream,undefined,0,0,0,-a)
+      }
+    }
     k.box(x,17.65,0,4,1.68,4,0xffad4c,light)
     k.box(x,18.42,0,7.26,0.32,7.26,0xffbb54,light)
     k.tube(x,19.27,0,1.75,5.42,1.67,0x4c555f,undefined,4,0,PI/4)
-    k.tube(x,20.51,0,0.04,0.39,1.22,cream)
+    k.shape(profile([[.52,0],[.57,.14],[.286,.238],[.14,.647],[.215,.802],[.063,1.286]]),
+      x,19.975,0,1,1,1,cream,paintedMetal)
     k.ball(x,21.28,0,0.16,0.17,0.16,0xff563b,light)
     k.panel(x,21.28,0.19,1.45,1.45,glow,0xff3131)
   }
@@ -118,7 +143,8 @@ export function bridgehead() {
   k.box(0,8.51,0,11.9,0.13,2.52,cream)
   k.box(0,7.08,0,11.9,0.11,2.51,0xffdb8e,light)
   k.panel(0,7.8,1.18,8.4,1.55,label('武汉长江大桥','#5c2923','#ffdb86'))
-  return k.bake()
+  return contactShade(k.bake(),[-8.88,8.88].flatMap(x=>[2.3,3.2,13.9,14.35,15.97,17.15,18.42]
+    .map(y=>[x,y-.23,0,7.4,.648,7.4,.65])))
 }
 
 export function river() {

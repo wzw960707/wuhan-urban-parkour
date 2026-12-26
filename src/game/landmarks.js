@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { Kit, PI, light, glow, mapped, canvas, random, shade } from './geometry.js'
-import { brick, tile, facades, label } from './textures.js'
+import { Kit, PI, light, glow, mapped, canvas, random, shade, paintedMetal, warmWood, profile, contactShade } from './geometry.js'
+import { brick, tile, facades, label, uniforms } from './textures.js'
 import { lamp } from './bridge.js'
 
 const cream=0xffe4ba, red=0xad2419, gold=0xffb42e, yellow=0xffd579, stone=0xb5a195
@@ -105,6 +105,8 @@ export function customsHouse() {
   }))
   const k=new Kit()
   k.box(0,17,0,7.6,29,7.6,0xe0bf9d)
+  const column=profile([[.84,0],[.84,.19],[.72,.24],[.76,.35],[.59,.56],[.49,1.05],
+    [.46,5.77],[.54,5.85],[.52,6.05],[.66,6.16],[.77,6.48],[.77,6.69]],16)
   for(const s of [-1,1]) {
     for(let j=-2;j<=2;j++) {
       k.box(j*1.32,19,s*3.84,0.8,6,0.16,0x975a38)
@@ -113,7 +115,17 @@ export function customsHouse() {
       k.box(s*3.96,19,j*1.32,0.1,5.85,0.46,yellow,light)
     }
     for(const t of [-1,1]) {
-      k.tube(s*3.48,21.7,t*3.48,0.56,0.7,14.5,cream)
+      // Fluted columns, stepped abaci and a second order framing the clock.
+      const x=s*3.58,z=t*3.58
+      for(const y of [15.59,23.23]) {
+        k.shape(column,x,y,z,1,1,1,cream)
+        k.box(x,y+6.63,z,1.58,.24,1.56,stone)
+        for(let n=0;n<12;n++) {
+          const a=n*PI/6
+          k.tube(x+.453*Math.cos(a),y+3.38,z+.453*Math.sin(a),.057,.087,4.82,0xe7c8a3,undefined,6)
+        }
+        for(const dir of [-1,1]) k.ring(x+dir*.434,y+6.276,z+t*.644,.164,.06,0xc39763,undefined,0,0,0,PI*2,10)
+      }
       k.tube(s*2.71,31.33,t*2.71,0.4,0.41,4.5,cream)
     }
     k.ring(0,26.3,s*3.87,2.61,0.127,gold,light)
@@ -127,11 +139,19 @@ export function customsHouse() {
   }
   k.panel(0,13.67,3.85,6.12,1.8,label('江汉关','#503932','#ffe3a0'))
   k.box(0,31.28,0,4.55,4.08,4.55,gold,light)
-  k.ball(0,33,0,4.16,3.64,4.16,0x537269,undefined,2)
-  k.tube(0,37.6,0,0.06,0.6,3.5,gold)
+  const dome=[[4.12,0],[4.18,.22],[3.71,.43],[3.67,.66],[3.49,1.47],
+    [3.03,2.27],[2.33,2.96],[1.37,3.45],[.82,3.57],[.81,3.96],[.63,4.21],[0,4.37]]
+  k.shape(profile(dome,32),0,33.41,0,1,1,1,0x448383,paintedMetal)
+  for(let i=0;i<16;i++) {
+    const a=i*PI/8
+    const point=([r,h])=>[r*Math.sin(a),33.46+h,r*Math.cos(a)]
+    for(let n=2;n<9;n++) k.beam(point(dome[n]),point(dome[n+1]),.093,.11,0xf7bf72,paintedMetal)
+    k.box((i-7.5)*.51,29.595,4.189,.245,.397,.338,cream)
+  }
+  k.shape(profile([[.67,0],[.7,.13],[.37,.27],[.28,.91],[.08,1.98]]),0,37.57,0,1,1,1,gold,paintedMetal)
   k.ball(0,39.5,0,0.25,0.25,0.25,yellow,light)
   k.panel(0,31.57,4.5,13,10,glow,0xf7902a)
-  return k.bake()
+  return contactShade(k.bake(),[15.4,22.69,23.32,29.32,29.87,33.28].map(y=>[0,y-.34,0,8,.84,8,.68]))
 }
 
 // Each side of the roof is a ruled surface with a raised corner and
@@ -143,7 +163,7 @@ function roof(k,y,rise,radius) {
     const x=i/steps*2-1
     for(let j=0;j<=4;j++) {
       const f=j/4
-      pts.push(x*(1-0.66*f),Math.pow(x,6)*0.41*(1-f)+f*f*0.63+f*0.37,1-0.66*f)
+      pts.push(x*(1-0.66*f),Math.pow(x,6)*0.54*(1-f)+f*f*0.63+f*0.37,1-0.66*f)
       uv.push(i/steps*4,f)
       if(i&&j) {
         const p=i*5+j
@@ -158,11 +178,42 @@ function roof(k,y,rise,radius) {
   for(let i=0;i<4;i++) {
     const angle=i*PI/2, c=Math.cos(angle), s=Math.sin(angle)
     k.shape(geo,0,y,0,radius,rise,radius,0xffffff,tile,0,angle)
-    const point=f=>[radius*(f*c+s),y+rise*0.41*f**6,radius*(c-f*s)]
-    for(let j=0;j<steps;j++) k.beam(point(j/8-1),point((j+1)/8-1),0.153,0.17,yellow,light)
+    const point=f=>[radius*(f*c+s),y+rise*0.54*f**6,radius*(c-f*s)]
+    const lower=pt=>[pt[0],pt[1]-.184,pt[2]]
+    for(let j=0;j<steps;j++) {
+      const p=point(j/8-1),q=point((j+1)/8-1)
+      k.beam(p,q,.154,.18,yellow,light)
+      k.beam(lower(p),lower(q),.214,.267,0x732922,warmWood)
+      if(j%2) k.ball(p[0],p[1]-.047,p[2],.124,.129,.127,gold,paintedMetal)
+    }
     const tip=point(1)
     k.beam(tip,[tip[0]*0.34,y+rise,tip[2]*0.34],0.21,0.21,gold,light)
-    k.beam(tip,[tip[0]*1.05,tip[1]+0.63,tip[2]*1.05],0.18,0.18,gold,light)
+    let start=tip
+    for(let j=1;j<=5;j++) {
+      const f=j/5, scale=1+.085*(2*f-f*f)
+      const end=[tip[0]*scale,tip[1]+.87*f*f,tip[2]*scale]
+      k.beam(start,end,.274-.147*f,.27-.1*f,gold,paintedMetal)
+      start=end
+    }
+    k.tube(tip[0],tip[1]-.454,tip[2],.053,.192,.404,0xffbc37,paintedMetal,8)
+    k.ball(tip[0],tip[1]-.736,tip[2],.088,.128,.088,yellow,light)
+  }
+}
+function brackets(k,y,r) {
+  // Each of the five galleries has an interlocking three-course bracket.
+  for(const side of [-1,1]) for(let post=-2;post<=2;post++) {
+    const along=post*r*.442
+    for(let layer=0;layer<3;layer++) {
+      const out=side*(r+.158*layer), width=.52+layer*.43,depth=.45+.24*layer
+      const h=y+2.925+.272*layer, tint=[0x194547,0xfbbc51,0x8b3022][layer]
+      k.box(along,h,out,width,.212,depth,tint,warmWood)
+      k.box(out,h,along,depth,.212,width,tint,warmWood)
+    }
+    for(const f of [-1,1]) {
+      const u=along+f*.59
+      k.beam([along,y+2.8,side*r],[u,y+3.539,side*r*1.18],.145,.172,red,warmWood)
+      k.beam([side*r,y+2.8,along],[side*r*1.18,y+3.539,u],.145,.172,red,warmWood)
+    }
   }
 }
 export function yellowCrane() {
@@ -193,6 +244,7 @@ export function yellowCrane() {
     }
     k.box(0,y,0,r*2.51,0.33,r*2.51,0x913523)
     k.box(0,y+3.74,0,r*2.38,0.47,r*2.38,red)
+    brackets(k,y,r)
     roof(k,y+3.78,i===4?3:2.03,r*1.43)
     for(const side of [-1,1]) lantern(k,side*r*1.31,y+3.45,r*1.31)
     if(i===4) {
@@ -202,7 +254,7 @@ export function yellowCrane() {
       k.panel(0,y+2.12,r*1.21,4,1.51,label('黄鹤楼','#24233a','#ffde74'))
     }
   }
-  return k.bake()
+  return contactShade(k.bake(),Array.from({length:5},(_,i)=>[0,11.66+i*5.4,0,12,1.5,12,.86]))
 }
 
 export function hill(k,variant) {
@@ -280,21 +332,47 @@ export function modern(k,variant) {
   k.box(-4.94,8.25,-20,0.12,0.16,40,0x2beafa,light)
 }
 export function galaxy() {
-  const k=new Kit()
-  k.tube(0,5,0,2.35,3.94,10,0x565676)
-  for(let i=0;i<5;i++) {
-    k.ring(0,1.15+i*1.48,0,3.8-i*0.224,0.084,0x66f9ff,light,PI/2)
+  const k=new Kit(paintedMetal)
+  const flow=light.clone()
+  // Pulse the two interlaced ribbons in object space. Geometry, time uniform
+  // and all three bands are shared, even across a WebGL context restore.
+  flow.onBeforeCompile=shader=>{
+    shader.uniforms.uTime=uniforms.uTime
+    shader.vertexShader='varying vec3 arcPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\narcPosition=position;')
+    shader.fragmentShader='varying vec3 arcPosition; uniform float uTime;\n'+shader.fragmentShader.replace(
+      '#include <color_fragment>',`#include <color_fragment>
+      float arc=atan(arcPosition.z,arcPosition.x);
+      float shimmer=.5+.5*cos(3.*arc+arcPosition.y*.48-uTime*3.7);
+      diffuseColor.rgb*=.56+3.5*pow(shimmer,6.);`)
   }
-  k.panel(-1.72,5.5,3.83,6.22,1.55,label('光谷广场','#1d2347','#a1fbff'),0xffffff,-0.42)
-  for(let i=0;i<14;i++) {
-    const a=i*PI/14
-    k.ring(0,15,0,6,0.087,i%3===0?0xff75c5:0x54efff,light,0,a,0,2*PI,48)
+  k.shape(profile([[4.15,0],[4.31,.24],[3.19,.96],[2.35,3.4],[2.12,6.7],[2.87,8.21],[0,8.4]],32),
+    0,0,0,1,1,1,0x3a526f)
+  for(let i=0;i<4;i++) k.ring(0,1+i*1.3,0,3.31-i*.34,.083,0x51eeff,light,PI/2)
+  k.panel(-1.42,4.42,3.17,6.22,1.55,label('光谷广场','#1d2347','#a1fbff'),0xffffff,-.42)
+  const point=(angle,h)=>{
+    const radius=Math.sqrt(10.6+.77*h*h)
+    return [radius*Math.cos(angle),14+h+.99*Math.cos(angle),radius*Math.sin(angle)]
   }
-  for(let i=-4;i<=4;i++) k.ring(0,15+i*1.27,0,Math.sqrt(36-(i*1.27)**2),0.09,0xffb46b,light,PI/2,0,0,2*PI,40)
-  k.ring(0,15,0,7.63,0.18,0xff4cad,light,1.36,0,0.42,2*PI,52)
-  k.ball(0,15,0,1,1,1,0xeaffff,light,1)
-  k.panel(0,15,0,21,21,glow,0x38a3fa)
-  return k.bake()
+  // Two families of oblique ribs around a narrow hyperboloid waist.
+  for(let i=0;i<36;i++) {
+    const a=i*PI/18
+    for(const s of [-1,1]) k.beam(point(a-s*1.055,-6.6),point(a+s*1.055,6.6),
+      .087,.104,i%4?0x85b6d9:0xffdb94)
+  }
+  for(let band=-2;band<=2;band++) {
+    const path=[]
+    for(let i=0;i<80;i++) {
+      const a=i*PI/40
+      const h=band*3.3+(Math.abs(band)===1?Math.sin(a*2+.83*band)*2.65:0)
+      path.push(new T.Vector3(...point(a,h)))
+    }
+    const tube=new T.TubeGeometry(new T.CatmullRomCurve3(path,true),96,band===0?.105:.216,6,true)
+    k.shape(tube,0,0,0,1,1,1,band<0?0xff569b:band?0x4aedff:0xffcf7b,flow)
+  }
+  k.ball(0,14,0,1.26,1.26,1.26,0xeaffff,light,2)
+  k.panel(0,14,0,21,21,glow,0x38a3fa)
+  return contactShade(k.bake(),[[0,7.78,0,7,1.84,7,.61]])
 }
 export function train() {
   const k=new Kit()

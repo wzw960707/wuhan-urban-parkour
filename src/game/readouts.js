@@ -68,3 +68,27 @@ export function ruinsPrompt(p,item,items) {
   const ready=dir==='slide'?exit<=p.gear.slide-.05:dir==='jump'?exit<=.71:true
   return {ready,text:(item.sweep?'守卫横扫':hazards[item.kind].name)+' · '+(ready?'':'准备 ')+action}
 }
+
+// Live feedback has a single slot. Move longer descriptions to pause.
+const notices={
+  hit:'护盾破碎',revive:'保护开启',fragment:'取得碎片',escape:'摆脱追击',
+  dodge:'极限闪避',smash:'破障',wave:'鸣锣清障',finisher:'终结震波',perfect:'精准落地',
+  breakthrough:'突破纪录',boss:'守卫追击',sweep:'横扫来袭',counter:'击退守卫',
+  energy:'能量不足',slow:'时间减速',bomb:'脉冲清障',cancel:'冲刺取消',grind:'滑轨加分',stamp:'无伤印记'
+}
+export function briefNotice(kind,message) {
+  if(!message) return ''
+  if(kind==='energy'&&message.includes('保留')) return message.split(' · ')[0]
+  if(kind==='meal') return message.split(' · ')[1]??'套餐达成'
+  if(kind==='gate'||kind==='enter') return message.split(' · ')[0]
+  return notices[kind]??''
+}
+
+export function raceStatus(p) {
+  const parts=[Math.round(p.speed*3.6)+' km/h', '本站 '+Math.floor(p.distance%SECTION)+' m']
+  if(p.windDirection) parts.push((p.windDirection>0?'→ ':'← ')+(p.signal==='windSoon'?'侧风将至':p.egg?'抗风':'侧风'))
+  if(p.street==='neon') parts.push(p.onBeat?'亮拍 ×3':'等拍')
+  if(p.boss) parts.push('守卫 '+p.boss.energy+'/3 · '+Math.ceil(p.boss.left)+'s')
+  else if(p.chase) parts.push((p.ruins?'石像 ':'追兵 ')+Math.ceil(p.chase)+'m')
+  return parts.join(' · ')
+}

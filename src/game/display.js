@@ -108,3 +108,37 @@ export class FrameMeter {
     return {quality:this.quality,samples:n,fps:Number(fps.toFixed(1)),p50:percentile(.5),p95:percentile(.95),p99:percentile(.99)}
   }
 }
+
+// Linear HDR in and out. The inner aiming corridor is sampled exactly once.
+export const rushShader={
+  uniforms:{tDiffuse:{value:null},strength:{value:0}},
+  vertexShader:`
+    varying vec2 vUv;
+    void main() {
+      vUv=uv;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }`,
+  fragmentShader:`
+    uniform sampler2D tDiffuse;
+    uniform float strength;
+    varying vec2 vUv;
+    void main() {
+      vec2 ray=vUv-vec2(.5,.55);
+      float weight=smoothstep(.065,.34,dot(ray,ray))*strength;
+      vec4 base=texture2D(tDiffuse,vUv);
+      if(weight<.001) { gl_FragColor=base;return; }
+      vec2 stepUV=ray*weight*.016;
+      vec3 blur=base.rgb*.36+texture2D(tDiffuse,vUv-stepUV).rgb*.29
+        +texture2D(tDiffuse,vUv-stepUV*2.).rgb*.21+texture2D(tDiffuse,vUv-stepUV*3.).rgb*.14;
+      blur.r=mix(blur.r,texture2D(tDiffuse,vUv+stepUV*.38).r,.28*weight);
+      blur.b=mix(blur.b,texture2D(tDiffuse,vUv-stepUV*1.9).b,.35*weight);
+      gl_FragColor=vec4(blur,base.a);
+    }`
+}
+
+export function rushStrength(current,p,dt,quality) {
+  if(quality==='smooth'||!p) return 0
+  const target=Math.max(p.dash||p.giant?.76:p.boost?.47:p.slideBoost&&p.slide?.26:0,Math.min(1,p.wave*3))
+  const value=target+(current-target)*Math.exp(-dt*(target>current?16:7))
+  return value<.008?0:value
+}

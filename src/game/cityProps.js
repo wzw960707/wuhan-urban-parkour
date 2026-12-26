@@ -1,4 +1,6 @@
-import { Kit, PI, light, shade } from './geometry.js'
+import { body, wheel, fascia } from './vehicles.js'
+import { heroAssets } from './heroAssets.js'
+import { Kit, PI, light, shade, paintedMetal, contactShade } from './geometry.js'
 
 const skins=['water','works','rail','sweeper','metro','luggage','rail','bench','bamboo','hay','fence','fair']
 export function citySkin({district,kind}) {
@@ -17,14 +19,30 @@ export function citySkin({district,kind}) {
 // material or sign per district, even in the double bus rows.
 const coaches={tourBus:0xe24a26,service:0xffb800,shuttle:0x0bb696,freight:0x354377}
 function coach(type) {
-  const k=new Kit(), tint=coaches[type], dark=0x142539, cream=0xfff9de
+  const k=new Kit(paintedMetal), tint=coaches[type], dark=0x142539, cream=0xfff9de
   const open=type==='tourBus', freight=type==='freight', service=type==='service'
   k.panel(0,.04,0,3.72,9.45,shade,dark,0,-PI/2)
-  k.box(0,.76,0,2.23,.95,7.1,tint)
+  body(k,[[-3.46,.38],[-3.47,1.167],[3.43,1.167],[3.469,.938],[3.469,.41],[3.24,.34]],2.23,.08,tint)
   k.box(0,.49,0,2.24,.19,7.12,cream)
-  k.box(0,1.99,2.6,2.13,1.55,1.86,dark)
-  k.box(0,2.81,2.6,2.25,.18,1.9,tint)
-  k.box(0,2.46,3.54,1.82,.1,.035,cream,light)
+  body(k,[[1.71,1.2],[1.71,2.742],[3.174,2.742],[3.378,2.52],[3.48,1.357]],2.153,.052,dark)
+  body(k,[[1.625,2.746],[1.631,2.881],[3.134,2.887],[3.41,2.732]],2.249,.043,tint)
+  k.box(0,2.553,3.425,1.802,.298,.071,0x121724)
+  // Dot-matrix route number 701, rendered in the existing unlit batch.
+  const digits=['111001010010010','111101101101111','010110010010111']
+  for(let i=0;i<digits.length;i++) for(let j=0;j<15;j++) {
+    if(digits[i][j]==='1') k.box((i-1)*.219+(j%3-1)*.05,2.656-Math.floor(j/3)*.05,3.472,.041,.04,.02,0xffbf47,light)
+  }
+  fascia(k,3.56,.823,.812)
+  k.box(0,1.187,3.543,2.12,.06,.054,cream)
+  k.box(0,1.901,3.479,.054,1.084,.046,0x34546d,undefined,-.075)
+  for(const s of [-1,1]) {
+    k.beam([s*.925,1.326,3.548],[s*.914,2.485,3.446],.089,.097,cream)
+    k.beam([s*.141,1.383,3.549],[s*.765,1.613,3.524],.041,.028,0x0e131e)
+    k.beam([s*.39,1.73,3.472],[s*.752,2.326,3.434],.132,.025,0x385971)
+    k.beam([s*.982,2.43,3.373],[s*1.23,2.354,3.43],.057,.074,dark)
+    k.box(s*1.224,2.184,3.417,.146,.353,.143,tint)
+    for(let i=0;i<4;i++) k.box(s*1.127,.802,2.489-i*.235,.016,.067,.14,cream)
+  }
   if(open) {
     for(let i=0;i<5;i++) for(const s of [-1,1]) {
       k.box(s*.53,1.6,1.07-i,.75,.78,.2,0xffb631)
@@ -41,21 +59,18 @@ function coach(type) {
     k.box(0,3.08,-.8,1.6,.37,service?3.6:1.73,dark)
   }
   for(const s of [-1,1]) {
-    k.box(s*1.045,2,3.5,.095,1.62,.13,cream)
-    k.box(s*.75,.89,3.57,.46,.21,.06,0xfff097,light)
     if(open||service) k.box(.78*s,3.01,3.13,.35,.18,.22,service?0xff5704:0xffcd4c,light)
     k.box(s*1.11,open?2:1.27,-.92,.08,.13,5.21,cream)
-    for(const z of [-2.32,2.32]) {
-      k.tube(s*1.1,.4,z,.4,.4,.15,dark,undefined,10,0,0,PI/2)
-      k.tube(s*1.18,.4,z,.19,.19,.05,cream,undefined,10,0,0,PI/2)
-    }
+    for(const z of [-2.32,2.32]) wheel(k,s*1.089,z,.407)
     if(!open&&!freight) for(let i=0;i<5;i++) k.box(s*1.09,2,1.55-i,.07,1.51,.12,cream)
     for(let i=0;i<3;i++) k.box(s*(.19+.22*i),1.25,3.56,.12,.33,.08,service?dark:tint,light,0,0,s*.45)
   }
-  return k.bake()
+  return contactShade(k.bake(),[[0,.39,0,2,.45,6,.61],[0,1.26,0,1.86,.24,4.66,.53],
+    [0,2.73,2.6,1.75,.34,1.42,.55]])
 }
 
 export function streetModel(type) {
+  if(type==='tourBus') return heroAssets.model('bus',()=>coach(type))
   if(Object.hasOwn(coaches,type)) return coach(type)
   const k=new Kit(), red=0xef4228, white=0xfff4d1, yellow=0xffc536, dark=0x1a2436, wood=0xa75d31
   const sides=[-1,1]

@@ -1,7 +1,12 @@
+import { Highlights } from './poster.js'
+import { ChaseLens } from './camera.js'
+import { heroAssets } from './heroAssets.js'
 import * as T from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
+import { PoseTrail, VFX3D } from './vfx3d.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { createProbes, probeIndex } from './probes.js'
 import { Kit, PI, glow, light, curvePhase } from './geometry.js'
@@ -24,13 +29,13 @@ import { RuinsScenery } from './ruinsScenery.js'
 import { SceneryLayers } from './sceneryLayers.js'
 import { Scenery } from './scenes.js'
 import { speedRatio, projectedLanding } from './run.js'
-import { displaySettings, sceneExposure, sceneBloom } from './display.js'
+import { displaySettings, sceneExposure, sceneBloom, rushShader, rushStrength } from './display.js'
 const placements=[-11.7,0,14.9,11.9]
 const depths=[110,98,116,109]
 const damp=T.MathUtils.damp
 
 export class World {
-  constructor(canvas) {
+  constructor(canvas,vfx=new VFX3D()) {
     this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
     this.renderer.outputColorSpace=T.SRGBColorSpace
     this.renderer.toneMapping=T.ACESFilmicToneMapping
@@ -40,17 +45,25 @@ export class World {
     this.renderer.info.autoReset=false
     this.camera=new T.PerspectiveCamera(55,1,0.07,230)
     this.camera.rotation.order='YXZ'
+    this.lens=new ChaseLens()
+    this.highlights=new Highlights()
+    this.subject=new T.Vector3()
+    this.motion=window.matchMedia('(prefers-reduced-motion: reduce)')
     this.scene=new T.Scene()
     this.createLighting()
     this.sky=new Sky(this.scene)
     this.runner=new Runner(this.scene)
+    this.vfx=vfx
+    this.echo=new PoseTrail(this.runner.group)
+    this.scene.add(this.vfx.group,this.echo.group)
     this.pet=new Companion(this.scene)
     this.course=new CourseView(this.scene)
     this.race=new RaceView(this.scene)
     this.city=new T.Group()
     this.scene.add(this.city)
     this.show=new StreetShow(this.city)
-    this.landmarks=[customsHouse(),bridgehead(),yellowCrane(),galaxy()]
+    this.landmarks=[customsHouse,bridgehead,yellowCrane,galaxy].map((make,i)=>
+      heroAssets.model(['customsHouse','bridgehead','yellowCrane','galaxy'][i],make))
     this.landmarks[2].scale.setScalar(0.84)
     this.gate=gate();this.train=train()
     this.trainBeams=new T.Group()
@@ -77,7 +90,7 @@ export class World {
     hand.box(0,.91,0,.12,2.15,.1,0xc82929,light)
     this.hand=hand.bake()
     this.hand.position.set(0,26.3,3.97)
-    this.landmarks[0].add(this.hand)
+    if(!heroAssets.templates.has('customsHouse')) this.landmarks[0].add(this.hand)
     this.lights=Object.fromEntries(Object.keys(events).map(id=>[id,eventLights(id)]))
     this.finish=finishLine()
     this.city.add(...Object.values(this.lights))
@@ -103,7 +116,7 @@ export class World {
       for(const pass of this.composer.passes) pass.dispose()
       this.composer.dispose()
     }
-    this.composer=this.bloom=null
+    this.composer=this.bloom=this.rush=null
   }
   createLighting() {
     // Rebuild the GPU-only reflection probe and post-processing targets.
@@ -121,16 +134,24 @@ export class World {
       this.composer.addPass(new RenderPass(this.scene,this.camera))
       this.bloom=new UnrealBloomPass(new T.Vector2(1,1),.42,.42,1.04)
       this.composer.addPass(this.bloom)
+      this.rush=new ShaderPass(rushShader)
+      this.rush.enabled=false
+      this.composer.addPass(this.rush)
       this.composer.addPass(new OutputPass())
     } catch {
-      this.composer=this.bloom=null
+      this.composer=this.bloom=this.rush=null
     }
   }
-  reset() {
+  reset(best=0) {
+    this.highlights.reset(best)
     this.hitStop=0
     this.sky.mist=0
     this.fovBoost=this.shake=this.roll=this.lift=this.look=0
     this.runner.reset()
+    this.lens.reset()
+    this.vfx.clear()
+    this.echo.reset()
+    this.rushAmount=0
     this.lastSection=-1
   }
   resize() {
@@ -151,6 +172,7 @@ export class World {
       this.composer.setPixelRatio(ratio)
       this.composer.setSize(innerWidth,innerHeight)
       this.bloom.enabled=bloom>0
+      if(!bloom) this.rush.enabled=false
       this.bloomStrength=bloom
       this.bloom.radius=radius
     }
@@ -268,6 +290,12 @@ export class World {
     this.course.update(player,menu,items,this.time)
     this.race.update(player,menu)
     this.runner.update(player,renderDt,menu?null:projectedLanding(player,items),menu)
+    this.vfx.group.visible=!menu
+    if(!menu) {
+      this.runner.group.updateMatrixWorld()
+      this.vfx.update(player,renderDt,this.runner)
+      this.echo.update(player,renderDt)
+    } else this.echo.group.visible=false
     this.pet.update(player,this.time,renderDt,menu,items)
     const cam=this.camera, t=this.time, aspect=cam.aspect
     const portrait=aspect<0.93
@@ -285,6 +313,8 @@ export class World {
         cam.rotation.set(close?-0.079:-0.042+Math.sin(t*0.32)*0.014,yaw,0)
       }
     } else {
+      const lens=this.lens
+      lens.update(player,renderDt,this.motion.matches)
       const turn=player.lane*LANE-player.x
       const speedFov=1.1+5.2*speedRatio(player.speed)
       const targetFov=player.dash||player.giant?12:player.boost?9.5:player.flight?7:player.mini?-3:player.focus?-4:speedFov
@@ -293,13 +323,13 @@ export class World {
       this.roll=damp(this.roll,turn*0.029,13,renderDt)
       this.look=damp(this.look,player.x,14,renderDt)
       this.lift=damp(this.lift,player.floor+(player.giant?.53:0)+player.y*(player.flight?0.77:0.45)-player.land*0.2-(player.mini?0.63:0),12,renderDt)
-      cam.fov=58+Math.max(0,1-aspect)*16+this.fovBoost
+      cam.fov=58+Math.max(0,1-aspect)*16+this.fovBoost+lens.fov
       const bump=this.shake*this.shake
       const z=6.1+Math.max(0,0.87-aspect)*5.6
       cam.position.set(this.look*(portrait?0.66:0.56)+bump*Math.sin(t*107)*0.19,
-        Math.min(6.65,(portrait?3.72:3.36)+this.lift-this.runner.slide*0.45+bump*Math.cos(t*81)*0.22),
-        z+bump*0.35-player.land*0.092)
-      cam.rotation.set((portrait?-0.127:-0.168)+player.y*0.007+this.runner.slide*0.029,
+        Math.min(6.65,(portrait?3.72:3.36)+this.lift+lens.rise-this.runner.slide*0.45+bump*Math.cos(t*81)*0.22),
+        z+lens.pull+bump*0.35-player.land*0.092)
+      cam.rotation.set((portrait?-0.127:-0.168)+lens.pitch+player.y*0.007+this.runner.slide*0.029,
         this.look*0.018,this.roll)
     }
     if(shop&&portrait) cam.setViewOffset(innerWidth,innerHeight,0,innerHeight*0.28,innerWidth,innerHeight)
@@ -308,8 +338,17 @@ export class World {
       cam.updateProjectionMatrix()
     }
     this.renderer.info.reset()
-    if(this.composer) this.composer.render()
+    if(this.composer) {
+      this.rushAmount=rushStrength(this.rushAmount,menu||this.motion.matches?null:player,renderDt,this.quality)
+      this.rush.enabled=this.rushAmount>0
+      this.rush.uniforms.strength.value=this.rushAmount
+      this.composer.render(renderDt)
+    }
     else this.renderer.render(this.scene,cam)
+    if(!menu&&!player.settled&&this.highlights.check(player)) {
+      const subject=this.subject.set(player.x,player.floor+player.y+1,0).project(cam)
+      this.highlights.capture(player,this.renderer.domElement,.5+subject.x*.5,.5-subject.y*.5)
+    }
     const stats=this.renderStats
     stats.frames++
     stats.calls=this.renderer.info.render.calls

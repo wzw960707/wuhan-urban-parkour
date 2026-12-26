@@ -1,3 +1,4 @@
+import { lessons } from './coaching.js'
 import { rules, weekRule } from './challenge.js'
 import { validTrace, ghostAt } from './rivals.js'
 import { themes, routeFor } from './route.js'
@@ -35,7 +36,7 @@ function defaults() {
     game:'endless',theme:'all',startArea:0,level:'normal',risk:false,day:{},week:{},all:{distance:0},streak:0,lastSeen:0,
     map:'wuhan',quality:'high',ruinsStart:0,ruinsBest:0,ruinsDistance:0,ruinsTop:[],ruinsWeekly:[],ruinsWon:false,
     biomes:[],relics:[],artifacts:[],discovered:[],stamps:[],ruinsStamps:[],
-    boards:{},tutorial:{},ruinsTutorial:{},top:[],weekly:[],ghosts:{},tourWon:false}
+    boards:{},lessons:{},tutorial:{},ruinsTutorial:{},top:[],weekly:[],ghosts:{},tourWon:false}
 }
 
 function load(raw) {
@@ -87,6 +88,9 @@ function load(raw) {
   }
   for(const action of ['turn','jump','slide']) profile.tutorial[action]=saved.tutorial?.[action]===true
   for(const kind of ['spikes','hammer','chasm']) profile.ruinsTutorial[kind]=saved.ruinsTutorial?.[kind]===true
+  for(const key of Object.keys(lessons)) {
+    if(saved.lessons?.[key]===true||profile.ruinsTutorial[key]) profile.lessons[key]=true
+  }
   profile.tutorial.started=!!(saved.tutorial?.started===true||profile.distance||profile.score||profile.top.length)
   for(const [id,ghost] of Object.entries(saved.ghosts??{})) {
     if(!Object.hasOwn(Object.prototype,id)&&validTrace(ghost?.trace)&&amount(ghost.distance)===ghost.distance) profile.ghosts[id]=ghost
@@ -243,6 +247,14 @@ export class Meta {
   replay(p,date=new Date()) {
     return this.challenge({map:p.map,mode:p.mode,level:p.level,risk:p.risk,seed:p.seed,theme:p.theme,
       ruinsStart:p.route[0],startArea:p.route[0],practice:p.practice,complete:p.complete,rule:p.rule},date)
+  }
+  showLesson(key) {
+    if(!Object.hasOwn(lessons,key)) return false
+    this.sync()
+    if(this.data.lessons[key]) return false
+    this.data.lessons[key]=true
+    this.save()
+    return true
   }
   learn(action) {
     if(action==='drop') action='slide'

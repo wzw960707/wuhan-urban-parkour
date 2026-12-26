@@ -222,3 +222,28 @@ function halo(shadow) {
 export const glow = halo(false)
 export const shade = halo(true)
 export const PI = Math.PI
+
+// A lathed profile can be stretched into an elliptical garment or a dome.
+// Profiles run from the lower rim toward the crown for outward normals.
+export function profile(points,segments=16) {
+  return new T.LatheGeometry(points.map(([radius,y])=>new T.Vector2(radius,y)),segments)
+}
+
+// Bake contact occlusion into linear vertex colours once. The falloff is
+// elliptical in model space, so creases survive merged batches and shadows-off.
+export function contactShade(group,volumes) {
+  for(const mesh of group.children) {
+    if(!mesh.material?.isMeshStandardMaterial) continue
+    const {position,color}=mesh.geometry.attributes
+    for(let i=0;i<position.count;i++) {
+      const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
+      let light=1
+      for(const [cx,cy,cz,w,h,d,strength] of volumes) {
+        const r=((x-cx)/w)**2+((y-cy)/h)**2+((z-cz)/d)**2
+        if(r<1) light*=1-strength*(1-r)**2
+      }
+      color.setXYZ(i,color.getX(i)*light,color.getY(i)*light,color.getZ(i)*light)
+    }
+  }
+  return group
+}

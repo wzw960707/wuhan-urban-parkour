@@ -1,3 +1,4 @@
+import { indoors } from './route.js'
 import { scoreRuins, offsets } from './ruinsMusic.js'
 
 const bass=[110,130.81,98,146.83]
@@ -10,7 +11,32 @@ const roots=[
   [55,65.41,49,73.42],[130.81,98,87.31,98],[73.42,110,82.41,98],[98,123.47,110,146.83],
   [130.81,164.81,146.83,196],[110,146.83,164.81,146.83],[73.42,98,110,82.41],[130.81,174.61,196,146.83]
 ]
-const accents=new Set(['dodge','tier','hit','smash','crash','dash','reward','finish','meal','fragment','escape'])
+const accents=new Set(['wave','finisher','dodge','tier','hit','smash','crash','dash','reward','finish','meal','fragment','escape'])
+
+const drops={wave:[102,32,.59],smash:[124,37,.34],finisher:[138,30,.56],crash:[112,29,.52]}
+
+// Decorrelated stereo reflections with a short pre-delay and damped tail.
+// Both buffers are built once on unlock, never on a district boundary.
+export function impulse(ctx,hall,random=Math.random) {
+  const rate=ctx.sampleRate
+  const size=Math.ceil(rate*(hall?1.68:.36))
+  const buffer=ctx.createBuffer(2,size,rate)
+  for(let ear=0;ear<2;ear++) {
+    const data=buffer.getChannelData(ear)
+    const start=Math.round(rate*((hall?.024:.009)+ear*.0014))
+    let low=0
+    for(let i=start;i<size;i++) {
+      const t=(i-start)/(size-start)
+      low+=(random()*2-1-low)*(.64-.5*t)
+      data[i]=low*(1-t)**3*.55
+    }
+    for(let tap=0;tap<4;tap++) {
+      const i=start+Math.floor(rate*(tap+1)*(hall?.024:.012)*(ear?1.08:1))
+      data[i]+=(ear===tap%2?.68:-.46)/(tap+1)
+    }
+  }
+  return buffer
+}
 
 // All feedback is synthesized locally on the first user gesture.
 export class AudioFX {
@@ -47,7 +73,16 @@ export class AudioFX {
       compressor.attack.value=0.005
       compressor.release.value=0.16
       this.master.connect(compressor)
-      compressor.connect(ctx.destination)
+      if(ctx.createWaveShaper) {
+        // Preserve quiet detail, softly bound coincident transients.
+        const limiter=ctx.createWaveShaper()
+        limiter.curve=Float32Array.from({length:2049},(_,i)=>{
+          const x=i/1024-1
+          return Math.abs(x)<.7?x:Math.sign(x)*(.7+.26*Math.tanh((Math.abs(x)-.7)/.26))
+        })
+        compressor.connect(limiter)
+        limiter.connect(ctx.destination)
+      } else compressor.connect(ctx.destination)
       this.music=ctx.createGain()
       this.effects=ctx.createGain()
       this.duck=ctx.createGain()
@@ -55,6 +90,20 @@ export class AudioFX {
       this.music.connect(this.duck)
       this.duck.connect(this.master)
       this.effects.connect(this.master)
+      if(ctx.createConvolver) {
+        try {
+          this.returns=[false,true].map(hall=>{
+            const reverb=ctx.createConvolver(), wet=ctx.createGain()
+            reverb.buffer=impulse(ctx,hall)
+            wet.gain.value=0
+            this.effects.connect(reverb)
+            reverb.connect(wet)
+            wet.connect(this.master)
+            return wet
+          })
+          this.space(0,false)
+        } catch { this.returns=null } // The dry bus remains playable.
+      }
       this.music.gain.value=this.bgm/100
       this.effects.gain.value=this.sfx/100
       this.noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
@@ -77,7 +126,18 @@ export class AudioFX {
     this.duck.gain.setTargetAtTime(running?1:0,now,0.025)
     if(running) this.nextBeat=Math.max(this.nextBeat,now)
   }
+  space(area,ruins) {
+    if(!this.returns) return
+    const hall=ruins?[2,5,6,7].includes(area):indoors(area)
+    const room=hall?(!ruins&&area===5?'station':'hall'):'street'
+    if(this.room===room) return
+    this.room=room
+    const now=this.ctx.currentTime
+    this.returns[0].gain.setTargetAtTime(hall?0:.085,now,.085)
+    this.returns[1].gain.setTargetAtTime(hall?(room==='station'?.37:.27):0,now,.085)
+  }
   rhythm(speed,stage,area=0,ruins=false) {
+    this.space(area,ruins)
     if(!this.ctx||this.muted||this.hidden||!this.bgm||this.ctx.state!=='running') return
     // Change instrumentation on the next subdivision without breaking
     // the tempo ramp, even when the runner crosses a boundary mid-bar.
@@ -207,6 +267,8 @@ export class AudioFX {
     const gain=ctx.createGain()
     gain.gain.setValueAtTime(0,t)
     gain.gain.linearRampToValueAtTime(volume,t+0.012)
+    const sub=type==='sub'
+    if(sub) gain.gain.exponentialRampToValueAtTime(volume*.56,t+duration*.54)
     gain.gain.exponentialRampToValueAtTime(0.0001,t+duration)
     gain.connect(bus)
     let node, pitch
@@ -219,11 +281,11 @@ export class AudioFX {
       pitch=filter.frequency
     } else {
       node=ctx.createOscillator()
-      node.type=type;node.connect(gain)
+      node.type=sub?'sine':type;node.connect(gain)
       pitch=node.frequency
     }
     pitch.setValueAtTime(a,t)
-    pitch.exponentialRampToValueAtTime(b,t+duration)
+    pitch.exponentialRampToValueAtTime(b,t+duration*(sub?.34:1))
     node.start(t);node.stop(t+duration+0.02)
   }
   play(name,chain=1) {
@@ -231,6 +293,7 @@ export class AudioFX {
       this.beat=this.nextBeat=0
       this.tempo=104
       this.area=undefined
+      this.lastDrop=-1
       this.lastCoin=-1
     }
     if(!this.ctx||this.muted||this.hidden||!this.sfx) return
@@ -247,6 +310,12 @@ export class AudioFX {
       gain.setTargetAtTime(1,now+0.09,0.1)
     }
     const v=(...args)=>this.voice(...args)
+    if(Object.hasOwn(drops,name)) {
+      const [from,to,duration]=drops[name]
+      const gain=now-this.lastDrop<.1?.28:.83
+      v(from,to,duration,gain,'sub')
+      this.lastDrop=now
+    }
     switch(name) {
       case 'perfect':
         v(1640,1980,.1,.44,'sine');v(2610,2580,.25,.25,'sine',.035);v(188,41,.12,.42);break
